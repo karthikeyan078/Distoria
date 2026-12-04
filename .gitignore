@@ -1,0 +1,12 @@
+# Raw Mixamo character and animation files (1.1 GB). The game uses assets/character/liyan.js, made from these.
+/Asset/Character/
+# Unused test downloads
+/assets/_downloads/
+# Converter output
+/tools/fbx-convert/out/
+
+node_modules/
+*.log
+.DS_Store
+Thumbs.db
+desktop.ini

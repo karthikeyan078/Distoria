@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Distoria: Quantum Shrink</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@600&family=Orbitron:wght@500;700;900&family=Share+Tech+Mono&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <div id="game"></div>
+
+  <!-- Title -->
+  <div id="title-screen" class="screen">
+    <div class="title-wrap">
+      <div class="title-sub">DISTORIA</div>
+      <h1>QUANTUM SHRINK</h1>
+      <p class="tagline">“The world distorts, but not your mind.”</p>
+      <div id="cp-select"></div>
+      <div id="task-select"></div>
+      <div class="menu-row"><button id="btn-play" class="btn">Play</button>
+      <button id="btn-settings" class="btn btn-ghost">Settings</button></div>
+      <div class="controls-mini">
+        <span><b>WASD</b> move</span><span><b>Mouse</b> look</span><span><b>Space</b> jump</span>
+        <span><b>Shift</b> sprint</span><span><b>E</b> interact</span><span><b>RMB</b> siphon</span><span><b>LMB</b> pour</span><span><b>F</b> snap back</span><span><b>H</b> hint</span><span><b>G</b> repeat instruction</span><span><b>V</b> voice on/off</span><span><b>Esc</b> pause</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- HUD -->
+  <div id="hud" class="hidden">
+    <div id="objective">
+      <div class="cp-label" id="cp-label">CHECKPOINT 1</div>
+      <div class="cp-title" id="cp-title">The Calibration File</div>
+      <ul id="task-list"></ul>
+      <div id="guide" class="hidden"><div class="guide-head">DO THIS NOW</div><div id="guide-text"></div><div id="guide-keys"></div></div>
+    </div>
+    <div id="status">
+      <div class="timer-label">FIELD STABILITY</div>
+      <div id="timer">10:00</div>
+      <div id="fragments">◆ 0 / 5</div>
+      <div id="energy-wrap" class="hidden">
+        <div class="timer-label">SUIT ENERGY</div>
+        <div class="bar"><div id="energy-bar"></div></div>
+      </div>
+      <div id="detect-wrap" class="hidden">
+        <div class="timer-label" id="detect-label">DETECTION</div>
+        <div class="bar"><div id="detect-bar"></div></div>
+      </div>
+    </div>
+    <div id="inventory" class="hidden"></div>
+    <div id="prompt" class="hidden"></div>
+    <div id="crosshair" class="hidden"></div>
+    <div id="grip-tip" class="hidden"></div>
+    <div id="coil-panel" class="hidden"></div>
+    <div id="gauntlet" class="hidden"><div class="g-label">PHASE GRIP</div><div id="g-cells"></div><div id="g-locks"></div></div>
+    <div id="vox" class="hidden">
+      <div class="vox-head"><span class="vox-dot"></span><span id="vox-who">VOX · OFFICE AI</span></div>
+      <div id="vox-text"></div>
+    </div>
+    <div id="toast" class="hidden"></div>
+  </div>
+
+  <div id="subtitle" class="hidden"></div>
+  <div id="skip" class="hidden">Press <b>Enter</b> to skip</div>
+  <div id="flash"></div>
+
+  <div id="note-overlay" class="hidden">
+    <div id="note-card"></div>
+    <div class="note-hint">Press <b>E</b> to close</div>
+  </div>
+
+  <div id="journal" class="hidden">
+    <h2>Journal · Clues</h2>
+    <ul id="journal-list"><li class="empty">No clues yet.</li></ul>
+    <div class="note-hint">Press <b>Tab</b> to close</div>
+  </div>
+
+  <!-- Mini-games (frequency tuner / synchroniser) -->
+  <div id="mg" class="hidden">
+    <div class="mg-panel">
+      <div id="mg-title"></div>
+      <canvas id="mg-canvas" width="560" height="220"></canvas>
+      <div id="mg-info"></div>
+      <div class="bar mg-bar"><div id="mg-bar"></div></div>
+      <div class="note-hint" id="mg-hint"></div>
+    </div>
+  </div>
+
+  <div id="choice" class="hidden"><div class="panel"><h2 id="choice-title"></h2><p id="choice-text"></p><div id="choice-opts"></div></div></div>
+
+  <div id="pause" class="screen hidden">
+    <div class="panel">
+      <h2>Paused</h2>
+      <div class="menu-row"><button id="btn-resume" class="btn">Resume</button>
+      <button id="btn-settings-pause" class="btn btn-ghost">Settings</button>
+      <button id="btn-restart" class="btn btn-ghost">Restart checkpoint</button>
+      <button id="btn-menu" class="btn btn-ghost">Chapter select</button></div>
+      <div class="controls-grid">
+        <div><b>WASD</b> / arrows</div><div>Move</div>
+        <div><b>Mouse</b> · wheel</div><div>Look · zoom</div>
+        <div><b>Space</b></div><div>Jump (land on keys to type, on the mouse to click)</div>
+        <div><b>Shift</b></div><div>Sprint</div>
+        <div><b>E</b></div><div>Interact / climb / pick up</div>
+        <div><b>Right mouse</b> (or X)</div><div>Phase Grip: SIPHON mass out of the aimed object (it shrinks)</div>
+        <div><b>Left mouse</b> (or C)</div><div>Phase Grip: POUR stored mass into the aimed object (it grows)</div>
+        <div><b>F</b></div><div>Snap the aimed object back to its rest size (loud pop)</div>
+        <div><b>R</b></div><div>Lock the aimed object at its current size (from Checkpoint 3)</div>
+        <div><b>Q</b></div><div>Scan with wrist device</div>
+        <div><b>H</b></div><div>Hint: show where to go next</div>
+        <div><b>G</b></div><div>Hear the current instruction again</div>
+        <div><b>V</b></div><div>Voice on / off</div>
+        <div><b>Tab</b></div><div>Journal</div>
+      </div>
+    </div>
+  </div>
+
+  <div id="settings" class="screen hidden">
+    <div class="panel">
+      <h2>Settings</h2>
+      <div id="settings-list"></div>
+      <button id="btn-settings-close" class="btn">Done</button>
+    </div>
+  </div>
+
+  <div id="end-screen" class="screen hidden">
+    <div class="panel">
+      <h2 id="end-title"></h2>
+      <p id="end-text"></p>
+      <div id="end-stats"></div>
+      <div id="end-buttons"></div>
+    </div>
+  </div>
+
+  <div id="loading">Loading…</div>
+
+  <script src="https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.min.js"></script>
+  <script src="js/utils.js"></script>
+  <script src="js/audio.js"></script>
+  <script src="js/voice.js"></script>
+  <script src="js/settings.js"></script>
+  <script src="js/guide.js"></script>
+  <script src="js/textures.js"></script>
+  <script src="js/screen.js"></script>
+  <script src="js/world.js"></script>
+  <script src="js/kit.js"></script>
+  <script src="js/props.js"></script>
+  <script src="js/office.js"></script>
+  <script src="js/circuit.js"></script>
+  <script src="assets/character/liyan.js"></script>
+  <script src="js/character.js"></script>
+  <script src="js/player.js"></script>
+  <script src="js/enemies.js"></script>
+  <script src="js/hazards.js"></script>
+  <script src="js/minigames.js"></script>
+  <script src="js/grip.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/levels/base.js"></script>
+  <script src="js/levels/cp1.js"></script>
+  <script src="js/levels/cp2.js"></script>
+  <script src="js/levels/cp3.js"></script>
+  <script src="js/levels/cp4.js"></script>
+  <script src="js/levels/cp5.js"></script>
+  <script src="js/main.js"></script>
+</body>
+</html>

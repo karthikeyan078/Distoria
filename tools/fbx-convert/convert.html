@@ -1,0 +1,110 @@
+<!doctype html>
+<html><body>
+<script type="importmap">{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.module.js" } }</script>
+<script type="module">
+// Converts Asset/Character FBX files into one compact JS asset for the game:
+// one skinned mesh (textures downscaled to JPEG) + animation tracks only (root motion removed).
+import * as THREE from 'three';
+import { FBXLoader } from 'https://cdn.jsdelivr.net/npm/three@0.149.0/examples/jsm/loaders/FBXLoader.js';
+const log = (s) => fetch('/log', { method: 'POST', body: s });
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+async function load(rel) {
+  const buf = await (await fetch('/fbx/' + rel.split('/').map(encodeURIComponent).join('/'))).arrayBuffer();
+  return new FBXLoader().parse(buf, '');
+}
+function b64(typed) {
+  const u8 = new Uint8Array(typed.buffer, typed.byteOffset, typed.byteLength);
+  let s = ''; const CH = 0x8000;
+  for (let i = 0; i < u8.length; i += CH) s += String.fromCharCode.apply(null, u8.subarray(i, i + CH));
+  return btoa(s);
+}
+async function texToJpeg(tex, max = 1024, png = false) {
+  if (!tex) return null;
+  for (let i = 0; i < 100 && !(tex.image && (tex.image.complete !== false) && tex.image.width); i++) await sleep(100);
+  const img = tex.image;
+  if (!img || !img.width) return null;
+  const k = Math.min(1, max / Math.max(img.width, img.height));
+  const c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+  c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+  return { url: png ? c.toDataURL('image/png') : c.toDataURL('image/jpeg', 0.82), w: c.width, h: c.height };
+}
+// clip names come from the file name: "hit reaction.fbx" -> "hit_reaction", "Looking Around.fbx" -> "looking_around"
+const clipName = (f) => f.split('/').pop().replace(/\.fbx$/i, '').trim().toLowerCase().replace(/\s+/g, '_');
+
+(async () => {
+  try {
+    const { mesh, anims } = await (await fetch('/list')).json();
+    const root = await load(mesh[0]);
+    root.updateMatrixWorld(true);
+    const skinned = []; root.traverse((n) => { if (n.isSkinnedMesh) skinned.push(n); });
+    // master skeleton: one bone per unique name (each body part has its own partial skeleton)
+    const bones = []; const nameIndex = new Map();
+    root.traverse((n) => { if (n.isBone && !nameIndex.has(n.name)) { nameIndex.set(n.name, bones.length); bones.push(n); } });
+    const uniq = new Set(); root.traverse((n) => { if (n.isBone) uniq.add(n.name); });
+    await log(`skinned meshes: ${skinned.map((m) => m.name + '(' + m.geometry.attributes.position.count + 'v, ' + m.skeleton.bones.length + 'b)').join(', ')}; unique bone names ${uniq.size}; skeleton bones ${bones.length}`);
+    // the root of the skeleton hierarchy and its world transform (FBX often adds a scale/rotation on the armature)
+    const outBones = bones.map((b) => {
+      const pi = b.parent && b.parent.isBone && nameIndex.has(b.parent.name) ? nameIndex.get(b.parent.name) : -1;
+      const data = { n: b.name, p: pi, t: b.position.toArray(), q: b.quaternion.toArray(), s: b.scale.toArray() };
+      if (pi === -1) { b.parent.updateMatrixWorld(true); data.w = b.parent.matrixWorld.toArray(); }
+      return data;
+    });
+    const meshes = [];
+    for (const m of skinned) {
+      const g = m.geometry, a = g.attributes;
+      // skin indices stay local to this mesh's own skeleton; invBones maps them onto the master bones
+      const si = Uint8Array.from(a.skinIndex.array);
+      const sw = Uint8Array.from(a.skinWeight.array, (v) => Math.round(v * 255));
+      const mats = Array.isArray(m.material) ? m.material : [m.material];
+      const mat = mats[0];
+      const alpha = mat.transparent || !!mat.alphaMap || /lash|hair/i.test(m.name);
+      const tex = await texToJpeg(mat.map, alpha ? 512 : 1024, alpha);
+      const groups = g.groups && g.groups.length ? g.groups : null;
+      meshes.push({
+        name: m.name, color: mat.color ? mat.color.getHex() : 0xcccccc, map: tex && tex.url, transparent: !!mat.transparent, opacity: mat.opacity,
+        alpha,
+        pos: b64(new Float32Array(a.position.array)),
+        uv: a.uv ? b64(new Float32Array(a.uv.array)) : null, si: b64(si), sw: b64(sw),
+        idx: g.index ? (a.position.count < 65536 ? b64(Uint16Array.from(g.index.array)) : b64(new Uint32Array(g.index.array))) : null,
+        idx32: !!g.index && a.position.count >= 65536,
+        bind: m.bindMatrix.toArray(),
+        inv: m.skeleton.boneInverses.map((x) => x.toArray()), invBones: m.skeleton.bones.map((b) => nameIndex.get(b.name) ?? 0),
+        matrixWorld: m.matrixWorld.toArray(),
+      });
+      await log(`mesh ${m.name}: ${a.position.count} verts, tex ${tex ? tex.w + 'x' + tex.h : 'none'}, mats ${mats.length}, groups ${groups ? groups.length : 0}`);
+    }
+    const hipsName = bones.find((b) => /hips$/i.test(b.name)).name;
+    const clips = [];
+    for (const f of anims) {
+      const o = await load(f);
+      const clip = o.animations.find((c) => c.tracks.length) || o.animations[0];
+      const tracks = [];
+      for (const tr of clip.tracks) {
+        const [bn, prop] = tr.name.split('.');
+        if (!nameIndex.has(bn)) continue;
+        if (prop === 'scale') continue;
+        if (prop === 'position' && bn !== hipsName) continue;   // only hips may translate
+        let values = tr.values;
+        if (prop === 'position') {
+          // remove root motion: keep height, pin x/z to the first frame
+          values = new Float32Array(values);
+          const x0 = values[0], z0 = values[2];
+          for (let i = 0; i < values.length; i += 3) { values[i] = x0; values[i + 2] = z0; }
+        }
+        // quantise quaternions to int16 to halve the size
+        const q = prop === 'quaternion';
+        const vals = q ? Int16Array.from(values, (v) => Math.round(v * 32767)) : new Float32Array(values);
+        tracks.push({ b: nameIndex.get(bn), k: q ? 'q' : 'p', t: b64(new Float32Array(tr.times)), v: b64(vals) });
+      }
+      clips.push({ name: clipName(f), d: clip.duration, tracks });
+      await log(`clip ${clipName(f)}: ${clip.duration.toFixed(2)}s, ${tracks.length} tracks`);
+    }
+    const out = { version: 1, unit: 'cm', bones: outBones, meshes, clips };
+    const js = 'window.DISTORIA_LIYAN = ' + JSON.stringify(out) + ';\n';
+    await fetch('/out?name=liyan.js', { method: 'POST', body: js });
+    await log(`WROTE liyan.js ${(js.length / 1048576).toFixed(2)} MB`);
+    await log('DONE');
+  } catch (e) { await log('ERROR ' + e.message + '\n' + e.stack); }
+})();
+</script>
+</body></html>
