@@ -122,11 +122,7 @@ class BaseLevel {
   }
 
   addCell(pos) {
-    const g = new THREE.Group();
-    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, 1.6, 14), new THREE.MeshStandardMaterial({ color: 0x5fd38a, emissive: 0x2f9f5a, emissiveIntensity: 0.8 }));
-    const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.25, 10), new THREE.MeshStandardMaterial({ color: 0xc0c6d0, metalness: 0.9 }));
-    cap.position.y = 0.92;
-    g.add(body, cap);
+    const g = Props.powerCell().build({ cast: false });
     g.position.copy(pos);
     g.rotation.z = 0.4;
     this.scene.add(g);

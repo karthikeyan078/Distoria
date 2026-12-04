@@ -58,6 +58,24 @@ const kitGeo = {
     g.computeVertexNormals();
     return g;
   },
+  // Soft limb through [x, y, z, radius] points, rounded at both ends.
+  limb(pts, sides = 16, n = 36) {
+    const curve = new THREE.CatmullRomCurve3(pts.map((p) => new V3(p[0], p[1], p[2])), false, 'centripetal'), len = curve.getLength();
+    const g = new THREE.TubeGeometry(curve, n, 1, sides), P = g.attributes.position, N = g.attributes.normal, c = new V3(), last = pts.length - 1;
+    for (let i = 0; i <= n; i++) {
+      curve.getPointAt(i / n, c);
+      const t = curve.getUtoTmapping(i / n) * last, k = Math.min(Math.floor(t), last - 1), end = Math.min(i / n, 1 - i / n) * len, cap = i * 2 < n ? pts[0][3] : pts[last][3];
+      let r = lerp(pts[k][3], pts[k + 1][3], smooth(t - k));
+      if (end < cap) r *= Math.sqrt(1 - Math.pow(1 - end / cap, 2));
+      for (let j = i * (sides + 1); j < (i + 1) * (sides + 1); j++) P.setXYZ(j, c.x + (P.getX(j) - c.x) * r, c.y + (P.getY(j) - c.y) * r, c.z + (P.getZ(j) - c.z) * r);
+    }
+    g.computeVertexNormals();
+    for (let i = 0; i <= n; i++) { // close the seam
+      const a = i * (sides + 1), b = a + sides, v = new V3().fromBufferAttribute(N, a).add(c.fromBufferAttribute(N, b)).normalize();
+      N.setXYZ(a, v.x, v.y, v.z); N.setXYZ(b, v.x, v.y, v.z);
+    }
+    return g;
+  },
 };
 
 class Model {
@@ -100,6 +118,17 @@ class Model {
   tube(pts, r, color, o = {}) {
     const curve = new THREE.CatmullRomCurve3(pts.map((p) => new V3(...p)), !!o.closed, 'centripetal');
     return this.add(new THREE.TubeGeometry(curve, o.n || pts.length * 8, r, o.sides || 8, !!o.closed), color, { g: 0, ...o });
+  }
+  limb(pts, color, o = {}) { return this.add(kitGeo.limb(pts, o.sides, o.n), color, o); }
+  // Paints over the last part: fn(x, y, z) gives [colour, amount 0 to 1].
+  paint(fn) {
+    const { position: P, color: C } = this.parts[this.parts.length - 1].geo.attributes, c = new THREE.Color();
+    for (let i = 0; i < P.count; i++) {
+      const [hex, k] = fn(P.getX(i), P.getY(i), P.getZ(i)), a = clamp(k, 0, 1);
+      c.set(hex).convertSRGBToLinear();
+      C.setXYZ(i, lerp(C.getX(i), c.r, a), lerp(C.getY(i), c.g, a), lerp(C.getZ(i), c.b, a));
+    }
+    return this;
   }
   // Flat picture: faces +z until rotated.
   pic(w, h, map, o = {}) {

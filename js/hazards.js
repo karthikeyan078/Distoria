@@ -178,15 +178,12 @@ class FanHazard {
     this.center = center; this.y = y; this.radius = radius; this.n = blades; this.speed = speed; this.rot = 0; this.hub = 2.7;
     const g = new THREE.Group();
     g.position.set(center.x, y, center.z);
-    const bladeMat = new THREE.MeshStandardMaterial({ color: 0x2a2f38, roughness: 0.4, metalness: 0.3 });
     const glow = new THREE.MeshStandardMaterial({ color: 0x00e5ff, emissive: 0x00e5ff, emissiveIntensity: 1 });
     for (let i = 0; i < blades; i++) {
       const holder = new THREE.Group();
       holder.rotation.y = (i / blades) * Math.PI * 2;
-      const blade = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.5, radius - this.hub), bladeMat);
-      blade.position.set(0, 0.6, this.hub + (radius - this.hub) / 2);
-      blade.rotation.z = 0.35;
-      blade.castShadow = true;
+      const blade = Props.fanBlade(radius - this.hub).build({ cast: false });
+      blade.position.z = this.hub;
       const edge = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.55, radius - this.hub), glow);
       edge.position.set(1.3, 0.6, this.hub + (radius - this.hub) / 2);
       holder.add(blade, edge);
@@ -194,9 +191,10 @@ class FanHazard {
     }
     this.group = g;
     scene.add(g);
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(radius + 0.4, 0.3, 8, 48), new THREE.MeshStandardMaterial({ color: 0x3a404c }));
-    ring.rotation.x = Math.PI / 2;
-    ring.position.set(center.x, y + 0.6, center.z);
+    const frame = new Model().ring(radius + 0.4, 0.35, PAL.teal, { at: [0, 0.6, 0], rot: [Math.PI / 2, 0, 0], seg: 56 });
+    for (let i = 0; i < 4; i++) { const a = Math.PI / 4 + i * Math.PI / 2; frame.box(1.4, 0.9, 1.4, PAL.charcoal, { at: [Math.sin(a) * (radius + 0.4), 0, Math.cos(a) * (radius + 0.4)], rot: [0, a, 0] }); }
+    const ring = frame.build({ cast: false });
+    ring.position.set(center.x, y, center.z);
     scene.add(ring);
   }
 

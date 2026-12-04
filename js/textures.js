@@ -153,28 +153,6 @@ const Tex = {
     });
   },
 
-  pcb() {
-    return this.make(1024, 1024, (g, w, h) => {
-      g.fillStyle = '#0b3a28'; g.fillRect(0, 0, w, h);
-      this.noise(g, w, h, 10);
-      g.lineCap = 'round';
-      for (let i = 0; i < 140; i++) {
-        g.strokeStyle = Math.random() < 0.7 ? 'rgba(201,164,72,0.55)' : 'rgba(70,200,160,0.45)';
-        g.lineWidth = 2 + Math.random() * 4;
-        let x = Math.random() * w, y = Math.random() * h;
-        g.beginPath(); g.moveTo(x, y);
-        for (let s = 0; s < 4; s++) {
-          if (Math.random() < 0.5) x += (Math.random() - 0.5) * 300; else y += (Math.random() - 0.5) * 300;
-          g.lineTo(x, y);
-        }
-        g.stroke();
-        g.fillStyle = 'rgba(220,190,110,0.8)'; g.beginPath(); g.arc(x, y, 5, 0, Math.PI * 2); g.fill();
-      }
-      g.fillStyle = 'rgba(230,240,230,0.5)'; g.font = '28px "Share Tech Mono", monospace';
-      g.fillText('QCP-MB rev0.9', 60, 980); g.fillText('C12  R40  U7', 700, 60);
-    });
-  },
-
   cork() {
     return this.make(256, 256, (g, w, h) => {
       g.fillStyle = '#a47447'; g.fillRect(0, 0, w, h);

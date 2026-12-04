@@ -41,6 +41,7 @@ const CP2_LOGS = [
 ];
 
 class Checkpoint2 extends BaseLevel {
+  static World = OfficeWorld;
   static worldOpts() { return {}; }
   static screenCfg() { return SCREEN_CFG.cp1; }
 
@@ -58,14 +59,13 @@ class Checkpoint2 extends BaseLevel {
 
     // --- Suit pieces: all the wrong size ---
     this.pieces = [
-      { id: 'cap', label: 'Pen cap', need: 'small', it: gripProp(this, { name: 'Pen cap', shape: 'cyl', size: [1.8, 3, 1.8], pos: [-47, DESK_Y, 2], color: 0x1d4ed8, mass: 1, collide: false, min: 0.3, max: 1.5 }) },
-      { id: 'note', label: 'Sticky note', need: 'big', it: gripProp(this, { name: 'Sticky note', size: [2.2, 0.12, 2.2], pos: [-59, 80.2, 20], color: 0xffe066, mass: 1, collide: false, min: 0.5, max: 2.5 }) },
-      { id: 'clip', label: 'Paper clip', need: 'big', it: gripProp(this, { name: 'Paper clip', size: [0.5, 0.2, 1.6], pos: [10, 75.8, 32], color: 0xc0c6d0, mass: 1, collide: false, min: 0.5, max: 2.5 }) },
+      { id: 'cap', label: 'Pen cap', need: 'small', it: gripProp(this, { name: 'Pen cap', shape: 'cyl', size: [1.8, 3, 1.8], pos: [-47, DESK_Y, 2], model: Props.penCap(), mass: 1, collide: false, min: 0.3, max: 1.5 }) },
+      { id: 'note', label: 'Sticky note', need: 'big', it: gripProp(this, { name: 'Sticky note', size: [2.2, 0.12, 2.2], pos: [-59, 80.2, 20], model: Props.stickyNote(), mass: 1, collide: false, min: 0.5, max: 2.5 }) },
+      { id: 'clip', label: 'Paper clip', need: 'big', it: gripProp(this, { name: 'Paper clip', size: [0.5, 0.2, 1.6], pos: [10, 75.8, 32], model: new Model().put(Props.paperclip(), [0, 0, 0], 0, 0.5), mass: 1, collide: false, min: 0.5, max: 2.5 }) },
     ];
     // Qubit's food bowl: the paper clip sits in it
-    W.addCyl(10, DESK_Y, 32, 4.5, 0.8, new THREE.MeshStandardMaterial({ color: 0xd9534f, roughness: 0.5 }), { rTop: 5 });
-    const kib = new THREE.Mesh(new THREE.CircleGeometry(3.8, 20), new THREE.MeshStandardMaterial({ color: 0x8a5a2b }));
-    kib.rotation.x = -Math.PI / 2; kib.position.set(10, 75.82, 32); S.add(kib);
+    W.ghost(() => W.addCyl(10, DESK_Y, 32, 4.5, 0.8, W.M.dark, { rTop: 5 }));
+    W.place(Props.catBowl().shade(14, 14, [0, 0.04, 0]), [10, DESK_Y, 32]);
     for (const p of this.pieces) {
       this.addInteract({
         prompt: () => (this.fits(p) ? `Take the ${p.label.toLowerCase()}` : `${p.label}: wrong size for a suit (${p.need === 'small' ? 'shrink it' : 'grow it'})`),
@@ -88,14 +88,15 @@ class Checkpoint2 extends BaseLevel {
     this.addCell(new V3(-25, 75.9, -32));
     this.addCell(new V3(48, 75.9, -24));
     // spare mass lying around: books of sticky notes, paper balls
-    gripProp(this, { name: 'Eraser', size: [4, 2.2, 3], pos: [-30, DESK_Y, -26], color: 0xf28fb0, mass: 2, collide: false });
-    gripProp(this, { name: 'Paper ball', shape: 'ball', size: [4, 4, 4], pos: [30, DESK_Y, 30], color: 0xf1efe8, mass: 1, collide: false });
-    gripProp(this, { name: 'Paper ball', shape: 'ball', size: [4, 4, 4], pos: [-20, DESK_Y, 12], color: 0xf1efe8, mass: 1, collide: false });
-    gripProp(this, { name: 'Binder clip', size: [3, 2.4, 2], pos: [20, DESK_Y, -20], color: 0x222222, mass: 2, collide: false });
+    gripProp(this, { name: 'Eraser', size: [4, 2.2, 3], pos: [-30, DESK_Y, -26], model: new Model().put(Props.eraser(), [0, 0, 0], 0, 0.8), mass: 2, collide: false });
+    gripProp(this, { name: 'Paper ball', shape: 'ball', size: [4, 4, 4], pos: [30, DESK_Y, 30], model: Props.paperBall(4, 2), mass: 1, collide: false });
+    gripProp(this, { name: 'Paper ball', shape: 'ball', size: [4, 4, 4], pos: [-20, DESK_Y, 12], model: Props.paperBall(4, 6), mass: 1, collide: false });
+    gripProp(this, { name: 'Binder clip', size: [3, 2.4, 2], pos: [20, DESK_Y, -20], model: Props.binderClip(), mass: 2, collide: false });
 
     // --- Qubit ---
     this.cat = new Cat(S, W, { path: [new V3(-38, DESK_Y, 31), new V3(10, DESK_Y, 31), new V3(46, DESK_Y, 18), new V3(46, DESK_Y, -10), new V3(8, DESK_Y, 12)] });
     this.enemies.push(this.cat);
+    W.settle(this);
   }
 
   fits(p) { return p.need === 'small' ? p.it.s <= 0.6 : p.it.s >= 1.8; }

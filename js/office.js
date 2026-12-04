@@ -1,4 +1,4 @@
-// Checkpoint 1's office: same layout, collisions and puzzle parts as World, dressed with the stylized props.
+// The office in every checkpoint: same layout, collisions and puzzle parts as World, dressed with the stylized props.
 class OfficeWorld extends World {
   // Runs the original builder for its collisions and live parts, but keeps its simple shapes off screen.
   // (They still stop the camera.)
@@ -17,6 +17,15 @@ class OfficeWorld extends World {
     g.rotation.y = ry;
     this.scene.add(g);
     return g;
+  }
+
+  // Checkpoints 2 to 5: night light, shadows that follow the level's objects, and soft blobs under moving things.
+  settle(level) {
+    this.bakeAmbient(level.renderer);
+    document.body.classList.add('night');
+    this.focus = level.player.pos;
+    this.grip = level.grip;
+    [level.player.model, ...level.enemies.map((e) => e.group)].forEach((g) => g.traverse((o) => { o.castShadow = false; }));
   }
 
   // Swap the shapes inside a live part, keeping the part itself.
@@ -112,8 +121,9 @@ class OfficeWorld extends World {
     this.ghost(() => super.buildDesk());
     const N = this.near;
     N.box(160, 3, 85, PAL.wood, { at: [0, 72, -2.5], r: 0.7, seg: 2, mat: 'wood' });
-    N.box(38, 71, 82, PAL.cream, { at: [-61, 1, -4], r: 0.8 }).box(36, 2, 78, PAL.slate, { at: [-61, 0, -4] });
-    for (let i = 0; i < 3; i++) {
+    const cupboard = this.opts.cupboard; // Checkpoint 4: the top drawer is a cupboard, built by the level
+    N.box(38, cupboard ? 49 : 71, 82, PAL.cream, { at: [-61, 1, -4], r: 0.8 }).box(36, 2, 78, PAL.slate, { at: [-61, 0, -4] });
+    for (let i = 0; i < (cupboard ? 2 : 3); i++) {
       const y = 3.5 + i * 23;
       N.box(34.5, 21.5, 1.3, [PAL.sage, PAL.beige, PAL.beige][i], { at: [-61, y, 37.2], r: 0.5 }).box(11, 1.6, 2, PAL.walnut, { at: [-61, y + 9, 38.2], r: 0.7, seg: 2, mat: 'wood' });
       N.box(8, 3.6, 0.4, PAL.paper, { at: [-61, y + 14.5, 38.4] }).box(5, 0.5, 0.3, PAL.slate, { at: [-61, y + 16, 38.7] });
@@ -136,9 +146,12 @@ class OfficeWorld extends World {
     this.paperBalls.forEach(([x, z], i) => N.put(Props.paperBall(7, i + 1), [x, 0, z], i).shade(10, 10, [x, 0.12, z]));
     N.put(Props.pencil(), [-35, 0, 70], 0.9).shade(19, 2.6, [-35, 0.12, 70], 0.9);
     // just outside the play area: things that frame it
-    N.put(Props.backpack(), [140, 0, 118], -1.3).shade(34, 46, [140, 0.12, 118]).put(Props.plant(), [-152, 0, 62]).shade(60, 60, [-152, 0.12, 62]);
+    N.put(Props.plant(), [-152, 0, 62]).shade(60, 60, [-152, 0.12, 62]);
     N.put(Props.carton(40, 28, 34, 'CABLES'), [-150, 0, 150], 0.3).put(Props.carton(30, 20, 26, 'KEYBOARDS'), [-149, 28, 148], -0.2).shade(60, 54, [-150, 0.12, 150]);
-    N.put(Props.cabinet(PAL.sage), [112, 0, 5], 0, 0.58).put(Props.binders(26, r), [99, 61, 4]).shade(42, 42, [112, 0.12, 5]);
+    if (!this.opts.openRight) { // Checkpoint 4 has a floor vent and a partition here
+      N.put(Props.backpack(), [140, 0, 118], -1.3).shade(34, 46, [140, 0.12, 118]);
+      N.put(Props.cabinet(PAL.sage), [112, 0, 5], 0, 0.58).put(Props.binders(26, r), [99, 61, 4]).shade(42, 42, [112, 0.12, 5]);
+    }
     // litter: paperclips, staples, crumbs (all flat enough to walk over)
     for (let i = 0; i < 16; i++) N.put(Props.paperclip([PAL.steel, PAL.coral, PAL.teal, PAL.mustard][i % 4]), [-115 + r() * 230, 0.02, 48 + r() * 140], r() * 6);
     for (let i = 0; i < 26; i++) { const x = -115 + r() * 230, z = 46 + r() * 145, a = r() * 3; N.box(1.2, 0.09, 0.09, PAL.steel, { at: [x, 0.02, z], rot: [0, a, 0], mat: 'metal' }); }
@@ -177,6 +190,10 @@ class OfficeWorld extends World {
     N.ring(0.6, 0.11, PAL.cream, { at: [P.x, P.y - 0.05, 14.8], arc: 4.9, rot: [0, 0, 2.27] }).box(0.2, 0.75, 0.1, PAL.cream, { at: [P.x, P.y + 0.05, 14.8] });
     // USB port with a bright frame
     N.box(3.4, 1.9, 0.3, PAL.coral, { c: true, at: [-55, 77, 14.1], r: 0.3 }).box(2.4, 1, 0.3, PAL.ink, { c: true, at: [-55, 77, 14.2], r: 0.05 }).box(1.6, 0.3, 0.3, 0x58c8ff, { c: true, at: [-55, 77.15, 14.25], mat: 'glow', r: 0.02 });
+    if (this.opts.stairs === false) return;
+    // the way up to the power button: three books, a block of sticky notes, an eraser
+    [PAL.brick, PAL.navy, PAL.sage].forEach((c, i) => N.put(Props.book(12, 2.6, 10, c), [-68, DESK_Y + i * 2.6, 19]));
+    N.put(Props.padStack(6, 5.2), [-59, DESK_Y, 20]).put(Props.eraser(), [-53.5, DESK_Y, 21]).shade(30, 14, [-62.5, 75.03, 19.5]);
   }
 
   buildKeyboard() {
@@ -266,7 +283,11 @@ class OfficeWorld extends World {
   buildCable() {
     this.M.cable = new THREE.MeshStandardMaterial({ color: new THREE.Color(PAL.coral).convertSRGBToLinear(), roughness: 0.55 }); // bright: it's the way up
     super.buildCable();
-    const p = [65.2, this.opts.cableBottom - 2.5, 41.4]; // the plug hanging at its end
+    const hangs = this.opts.cableBottom, p = [65.2, hangs - 2.5, 41.4]; // the plug hanging at its end
+    if (!hangs) { // or lying on the floor
+      this.near.box(4.4, 2.5, 5.4, PAL.ink, { at: [66, 0, 47.5], r: 0.15 }).box(4.5, 2.56, 0.5, PAL.coral, { at: [66, 0, 46], r: 0.15 }).shade(7, 8, [66, 0.12, 48]);
+      return;
+    }
     this.near.box(3.2, 2.7, 4.3, PAL.ink, { at: p, r: 0.35 }).box(3.3, 0.4, 4.4, PAL.coral, { at: [p[0], p[1] + 1.8, p[2]], r: 0.2 });
     for (const o of [-0.9, 0.9]) this.near.box(0.3, 0.9, 0.9, PAL.brass, { at: [p[0], p[1] - 0.7, p[2] + o], mat: 'metal', r: 0.08 });
   }
@@ -382,6 +403,7 @@ class OfficeWorld extends World {
 
   update(dt) {
     super.update(dt);
+    if (this.grip) this.refreshShadows(this.grip.items);
     this.updateFootShadow();
     const f = this.focus;
     const g = this.shardAt ? f.clone().lerp(this.shardAt, f.distanceTo(this.shardAt) < 25 ? 0.5 : 1) : f, bob = this.shardAt ? 1 : 1.6;

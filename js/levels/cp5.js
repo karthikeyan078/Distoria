@@ -18,6 +18,7 @@ const CP5_LOGS = [
 const KILL_KEYS = ['K', 'I', 'L', 'J', 'O', 'U', 'M'];
 
 class Checkpoint5 extends BaseLevel {
+  static World = OfficeWorld;
   static worldOpts() { return {}; }
   static screenCfg() { return SCREEN_CFG.cp5; }
 
@@ -35,10 +36,11 @@ class Checkpoint5 extends BaseLevel {
     setPEColor(W, 0x6a4a9a, 0.3);
     this.giveSuit();
 
-    this.chip = makeChipModule(SAFE_SERIAL);
+    this.chip = Props.safeChip(SAFE_SERIAL).build({ cast: false });
     this.player.carry(this.chip, 0);
     this.slotMat = new THREE.MeshStandardMaterial({ color: 0x0a2a33, emissive: 0x00e5ff, emissiveIntensity: 1.2 });
     W.addBox([29.6, 77.5, -39.8], [30.05, 80.5, -36.2], this.slotMat, { collide: false });
+    W.place(Props.chipSlot(), [30, 76.6, -38]);
     this.addInteract({ prompt: 'Insert the Safe Chip', r: 3.8, pos: new V3(29.6, 78, -38), when: () => !this.f.chipIn, action: () => this.insertChip() });
 
     this.field = new ElectricField(S, this.fx, { center: PE_CENTER, radius: 13, rate: 7 });
@@ -59,11 +61,12 @@ class Checkpoint5 extends BaseLevel {
     this.ghostT = 4;
 
     // Peter's targets: the emitter's plug, and a book you can grow into a wall
-    this.plug = gripProp(this, { name: 'Emitter power plug', size: [3, 2, 4], pos: [46, DESK_Y, -41], color: 0x111317, mass: 2, min: 0.3, max: 1.5 });
-    this.book = gripProp(this, { name: 'Hardback book', size: [9, 2.6, 7], pos: [48, DESK_Y, -28], color: 0x2d5a8b, mass: 3, max: 2.6 });
-    gripProp(this, { name: 'Stapler', size: [3, 3, 10], pos: [-40, DESK_Y, 24], color: 0x8a1c2b, mass: 4 });
-    gripProp(this, { name: 'Tape roll', shape: 'cyl', size: [5, 2.4, 5], pos: [30, DESK_Y, 26], color: 0xdedede, mass: 3, collide: false });
+    this.plug = gripProp(this, { name: 'Emitter power plug', size: [3, 2, 4], pos: [46, DESK_Y, -41], model: Props.plug(), mass: 2, min: 0.3, max: 1.5 });
+    this.book = gripProp(this, { name: 'Hardback book', size: [9, 2.6, 7], pos: [48, DESK_Y, -28], model: Props.hardback(), mass: 3, max: 2.6 });
+    gripProp(this, { name: 'Stapler', size: [3, 3, 10], pos: [-40, DESK_Y, 24], model: Props.stapler(), mass: 4 });
+    gripProp(this, { name: 'Tape roll', shape: 'cyl', size: [5, 2.4, 5], pos: [30, DESK_Y, 26], model: Props.tapeRoll(), mass: 3, collide: false });
     this.buildPeter();
+    W.settle(this);
 
     // the restoration beam: siphon it and hold
     this.beamMesh = new THREE.Mesh(new THREE.SphereGeometry(3.2, 20, 14), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85 }));
@@ -73,39 +76,29 @@ class Checkpoint5 extends BaseLevel {
     this.beam = this.grip.add(this.beamMesh, { name: 'Restoration beam', energy: true, collide: false, reach: 60, onSiphon: () => 0, beamMode: 'beam', twoHand: true });
   }
 
+  // Peter at full size (the one from the opening film), standing at the desk. The hand that reaches for things is separate.
   buildPeter() {
-    const S = this.scene;
-    const skin = new THREE.MeshStandardMaterial({ color: 0xd9a37e, roughness: 0.75 });
-    const p = new THREE.Group();
-    const head = new THREE.Mesh(new THREE.SphereGeometry(55, 32, 24), skin);
-    const hair = new THREE.Mesh(new THREE.SphereGeometry(57, 32, 16, 0, Math.PI * 2, 0, Math.PI * 0.45), new THREE.MeshStandardMaterial({ color: 0x2a1c14, roughness: 0.9 }));
-    hair.rotation.x = -0.4;
-    const eyeMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.2 });
-    const irisMat = new THREE.MeshStandardMaterial({ color: 0x3a2414 });
-    for (const x of [-18, 18]) {
-      const e = new THREE.Mesh(new THREE.SphereGeometry(8, 20, 14), eyeMat); e.position.set(x, 8, -50);
-      const i = new THREE.Mesh(new THREE.SphereGeometry(4, 14, 10), irisMat); i.position.set(x, 8, -57);
-      p.add(e, i);
+    const { g, rig } = Prologue.prototype.buildPeter(), S = this.scene;
+    g.scale.setScalar(97);
+    g.position.set(22, 0, 84);
+    g.rotation.y = Math.PI;
+    g.traverse((o) => { o.castShadow = false; o.frustumCulled = false; });
+    g.visible = false;
+    S.add(g);
+    this.peter = g; this.peterRig = rig;
+    if (rig) {
+      rig.play('idle', 0);
+      rig.root.traverse((o) => { if (/Head$/.test(o.name)) this.peterHead = o; if (/RightArm$/.test(o.name)) this.peterArm = o; });
+      this.headQ = this.peterHead.quaternion.clone();
     }
-    const glasses = new THREE.Mesh(new THREE.TorusGeometry(12, 1.2, 8, 24), new THREE.MeshStandardMaterial({ color: 0x111111 }));
-    glasses.position.set(-18, 8, -56); p.add(glasses);
-    const g2 = glasses.clone(); g2.position.x = 18; p.add(g2);
-    p.add(head, hair);
-    p.position.set(0, 210, 170);
-    p.lookAt(30, 80, -30);
-    p.visible = false;
-    S.add(p);
-    this.peter = p;
+    this.roomLight = new THREE.PointLight(new THREE.Color(0xffd9a0).convertSRGBToLinear(), 0, 260, 1.2); // he switches a light on
+    this.roomLight.position.set(45, 165, 15);
+    S.add(this.roomLight);
 
-    const hand = new THREE.Group();
-    const palm = new THREE.Mesh(new THREE.BoxGeometry(26, 7, 30), skin); palm.position.y = 3.5;
-    hand.add(palm);
-    for (let i = 0; i < 4; i++) { const f = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 2.6, 22, 10), skin); f.rotation.x = Math.PI / 2; f.position.set(-9.5 + i * 6.3, 3, -26); hand.add(f); }
-    const thumb = new THREE.Mesh(new THREE.CylinderGeometry(3, 3, 16, 10), skin); thumb.rotation.z = Math.PI / 2.6; thumb.position.set(16, 3, -2); hand.add(thumb);
-    hand.traverse((o) => { if (o.isMesh) o.castShadow = true; });
-    hand.visible = false;
-    S.add(hand);
-    this.hand = hand;
+    this.hand = Props.hand().build({ cast: false });
+    this.sleeve = new Model().cyl(4.4, 5.4, 1, 0xeef2f4, { b: 0, seg: 24, mat: 'matte', g: 0 }).build({ cast: false }); // from his shoulder to the hand
+    this.hand.visible = this.sleeve.visible = false;
+    S.add(this.hand, this.sleeve);
     this.handState = null; this.handT = 0; this.attempts = 0;
   }
 
@@ -160,6 +153,25 @@ class Checkpoint5 extends BaseLevel {
       Sound.success();
       this.say('killed', 'Watchdog down. The charge can climb past 64% now.');
     } else { s.term.push(`ERR: unknown command "${data}"`); Sound.error(); }
+  }
+
+  // He looks down at the desk; while he reaches, one long sleeve replaces his own arm.
+  movePeter(dt) {
+    this.roomLight.intensity += ((this.peter.visible ? 0.9 : 0) - this.roomLight.intensity) * Math.min(1, dt * 3);
+    const reach = this.sleeve.visible = this.hand.visible && this.peter.visible;
+    if (!this.peter.visible || !this.peterRig) return;
+    const R = this.peterRig;
+    this.peterHead.quaternion.copy(this.headQ);
+    R.mixer.update(dt);
+    R.root.rotation.x = 0;
+    this.headQ.copy(this.peterHead.quaternion);
+    this.peterHead.rotateX(0.45);
+    this.peterArm.scale.setScalar(reach ? 0.001 : 1);
+    if (!reach) return;
+    const from = this.peterArm.getWorldPosition(new V3()), to = this.hand.position.clone().add(new V3(0, 3.5, 10)), d = to.sub(from);
+    this.sleeve.position.copy(from);
+    this.sleeve.scale.set(1, d.length(), 1);
+    this.sleeve.quaternion.setFromUnitVectors(new V3(0, 1, 0), d.normalize());
   }
 
   // ----- Phase 2: Peter's hand -----
@@ -327,6 +339,7 @@ class Checkpoint5 extends BaseLevel {
   update(dt) {
     super.update(dt);
     if (this.mode === 'cutscene') this.cutsceneChoice();
+    this.movePeter(dt);
   }
 
   tick(dt) {
@@ -357,11 +370,6 @@ class Checkpoint5 extends BaseLevel {
       if (this.charge >= 100 && !this.asked && !this.handState) { this.asked = true; this.askPower(); }
     }
     this.updateHand(dt);
-    if (this.peter.visible) {
-      const t = performance.now() * 0.0008;
-      this.peter.position.set(Math.sin(t) * 12, 210 + Math.sin(t * 1.7) * 4, 170);
-      this.peter.lookAt(this.player.pos.x, this.player.pos.y + 1, this.player.pos.z);
-    }
     if (f.restoring && !f.restored) {
       const aiming = G.target === this.beam && (this.input.down.has('Mouse2') || this.input.down.has('KeyX'));
       if (aiming) {

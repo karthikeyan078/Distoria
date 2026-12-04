@@ -1,88 +1,97 @@
 // Checkpoint 3: the inside of Peter's PC, built far from the office (origin O) in the same scene.
 // A motherboard "landscape": RAM-stick canyons, chip steps, capacitor forest, a heatsink with a spinning fan.
+// One side of the metal case, facing the middle: panels, a fan or an air vent, and cable looms.
+function caseWall(i) {
+  const m = new Model(), z = -52; // nothing low sticks out past 50, where the camera stops
+  for (let k = 0; k < 4; k++) m.box(25.4, 45, 1.6, k % 2 ? PAL.slate : 0x4d565e, { at: [-37.5 + k * 25, 0.4, z - 0.4], r: 0.4 });
+  m.box(100, 2.6, 2.4, PAL.steel, { at: [0, 0, z + 0.6], mat: 'metal' }).box(100, 1.6, 2, PAL.steel, { at: [0, 41, z + 0.6], mat: 'metal' });
+  for (let k = 0; k < 9; k++) for (const y of [5, 38]) m.cyl(0.6, 0.6, 0.4, PAL.brass, { at: [-48 + k * 12, y, z + 0.3], rot: [Math.PI / 2, 0, 0], mat: 'metal' });
+  if (i % 2) for (const x of [-24, 24]) { // case fans, like the two behind the tower's glass
+    m.ring(12, 1, PAL.charcoal, { at: [x, 24, z + 1.4], seg: 48 }).ring(10.8, 0.28, 0x3fd9d2, { at: [x, 24, z + 2], seg: 48, mat: 'glow' }).cyl(3.2, 3.4, 1.4, PAL.cream, { at: [x, 24, z + 0.6], rot: [Math.PI / 2, 0, 0], seg: 32 });
+    for (let k = 0; k < 7; k++) m.box(3.4, 7.4, 0.5, PAL.ink, { c: true, at: [x - Math.sin(k * 0.8976) * 6.8, 24 + Math.cos(k * 0.8976) * 6.8, z + 1], rot: [0, 0, k * 0.8976] });
+  } else for (let k = 0; k < 8; k++) m.box(64, 1.3, 0.8, PAL.ink, { at: [0, 14 + k * 2.8, z + 0.5], rot: [0.4, 0, 0], r: 0.4 });
+  [PAL.coral, PAL.mustard, PAL.teal, PAL.cream].forEach((c, k) => m.tube([[-49, 35 - k * 1.5, z + 2.4], [-20, 30 - k * 1.4 - i, z + 3], [12, 34 - k * 1.5, z + 2.6], [49, 31 - k * 1.5 + i, z + 2.6]], 0.62, c, { n: 40 }));
+  return m;
+}
+
 function buildCircuit(world, O) {
   const S = world.scene;
   const M = {
-    board: new THREE.MeshStandardMaterial({ map: Tex.pcb(), roughness: 0.6, metalness: 0.1, emissive: 0x0a2a1e, emissiveIntensity: 0.4 }),
-    chip: new THREE.MeshStandardMaterial({ color: 0x15171c, roughness: 0.35, metalness: 0.2 }),
+    board: new THREE.MeshStandardMaterial({ map: Tex.board(), roughness: 0.6 }),
     pin: new THREE.MeshStandardMaterial({ color: 0xc9a448, roughness: 0.3, metalness: 0.9 }),
-    ram: new THREE.MeshStandardMaterial({ color: 0x0f4d33, roughness: 0.5 }),
-    heat: new THREE.MeshStandardMaterial({ color: 0x9aa3b0, roughness: 0.25, metalness: 0.9 }),
-    cap: new THREE.MeshStandardMaterial({ color: 0x1d3f8a, roughness: 0.3, metalness: 0.4 }),
-    wall: new THREE.MeshStandardMaterial({ color: 0x1a1e26, roughness: 0.6, metalness: 0.5 }),
   };
-  const B = (x0, y0, z0, x1, y1, z1, mat, opts) => world.addBox([O.x + x0, y0, O.z + z0], [O.x + x1, y1, O.z + z1], mat, opts);
+  const N = new Model(); // everything that never moves, in board coordinates
+  // Solid block: collision and camera only, the models are drawn over it.
+  const B = (x0, y0, z0, x1, y1, z1) => world.ghost(() => world.addBox([O.x + x0, y0, O.z + z0], [O.x + x1, y1, O.z + z1], world.M.dark));
+  // A chip filling the same block
+  const chip = (x0, z0, x1, z1, h, text) => {
+    B(x0, 0, z0, x1, h, z1);
+    N.put(Props.microchip(x1 - x0, h, z1 - z0, text), [(x0 + x1) / 2, 0, (z0 + z1) / 2]).shade((x1 - x0) * 1.5, (z1 - z0) * 1.5, [(x0 + x1) / 2, 0.04, (z0 + z1) / 2]);
+  };
   const P = (x, y, z) => new V3(O.x + x, y, O.z + z);
 
   // Board, walls, ceiling
-  const board = new THREE.Mesh(new THREE.PlaneGeometry(100, 100), M.board);
+  const board = new THREE.Mesh(new THREE.PlaneGeometry(104, 104), M.board);
   board.rotation.x = -Math.PI / 2;
   board.position.set(O.x, 0.02, O.z);
   board.receiveShadow = true;
   S.add(board);
   world.camBlockers.push(board);
-  B(-52, 0, -52, -50, 46, 52, M.wall); B(50, 0, -52, 52, 46, 52, M.wall);
-  B(-52, 0, -52, 52, 46, -50, M.wall); B(-52, 0, 50, 52, 46, 52, M.wall);
-  const ceil = new THREE.Mesh(new THREE.PlaneGeometry(104, 104), M.wall);
-  ceil.rotation.x = Math.PI / 2;
-  ceil.position.set(O.x, 46, O.z);
-  S.add(ceil);
-  world.camBlockers.push(ceil);
+  B(-52, 0, -52, -50, 46, 52); B(50, 0, -52, 52, 46, 52);
+  B(-52, 0, -52, 52, 46, -50); B(-52, 0, 50, 52, 46, 52);
+  B(-52, 46, -52, 52, 48, 52);
+  N.box(104, 2, 104, PAL.charcoal, { at: [0, 46, 0] });
+  for (let i = 0; i < 4; i++) N.put(caseWall(i), [0, 0, 0], i * Math.PI / 2);
   // Entry port glow on the west wall
   const port = new THREE.Mesh(new THREE.PlaneGeometry(8, 5), new THREE.MeshBasicMaterial({ color: 0x00e5ff, transparent: true, opacity: 0.6 }));
   port.rotation.y = Math.PI / 2;
   port.position.set(O.x - 49.9, 3, O.z + 40);
   S.add(port);
+  for (const y of [0, 5.4]) N.box(1.6, 0.8, 10, PAL.steel, { at: [-50.6, y, 40], mat: 'metal' });
+  for (const z of [35.4, 44.6]) N.box(1.6, 6, 0.8, PAL.steel, { at: [-50.6, 0, z], mat: 'metal' });
 
   // RAM sticks (canyon walls)
-  for (const x of [-38, -32, -26, -20]) {
-    B(x - 1.6, 0, -43, x + 1.6, 2, -5, M.chip, { cast: false });
-    B(x - 0.6, 2, -42, x + 0.6, 13, -6, M.ram);
-    for (let z = -40; z < -8; z += 6) {
-      B(x - 1.0, 4, z, x + 1.0, 7, z + 4, M.chip, { collide: false, blockCam: false });
-    }
-    B(x - 0.65, 2, -42, x + 0.65, 2.6, -6, M.pin, { collide: false, blockCam: false });
-  }
+  [-38, -32, -26, -20].forEach((x, i) => {
+    B(x - 1.6, 0, -43, x + 1.6, 2, -5);
+    B(x - 0.6, 2, -42, x + 0.6, 13, -6);
+    N.put(Props.ram(i % 2 ? PAL.coral : PAL.mustard), [x, 0, -24]).shade(5.4, 42, [x, 0.04, -24]);
+  });
 
   // Big chip (connector 1 sits on top)
-  B(-24, 0, 14, -14, 3, 24, M.chip);
-  for (let i = 0; i < 8; i++) {
-    B(-24 + i * 1.25 + 0.2, 0, 13.2, -24 + i * 1.25 + 0.8, 1, 14, M.pin, { collide: false, blockCam: false });
-    B(-24 + i * 1.25 + 0.2, 0, 24, -24 + i * 1.25 + 0.8, 1, 24.8, M.pin, { collide: false, blockCam: false });
-  }
+  chip(-24, 14, -14, 24, 3, 'PHASE\nCTRL');
 
   // VRM chip steps up to break 2
-  B(22, 0, -36, 27, 2.5, -28, M.chip);
-  B(27, 0, -36, 32, 5, -28, M.chip);
-  B(32, 0, -36, 40, 7.5, -28, M.chip);
+  chip(22, -36, 27, -28, 2.5, 'V1');
+  chip(27, -36, 32, -28, 5, 'V2');
+  chip(32, -36, 40, -28, 7.5, 'VRM');
 
   // Heatsink + steps; fan on top
-  B(-4, 0, -16, 20, 2, 8, M.heat, { collide: false });
-  for (let i = 0; i < 7; i++) B(-3.5 + i * 3.5, 2, -16, -2.3 + i * 3.5, 10.8, 8, M.heat, { collide: false });
-  B(-4, 10, -16, 20, 10.8, 8, M.heat, { collide: false });
-  world.addCollider([O.x - 4, 0, O.z - 16], [O.x + 20, 10.8, O.z + 8]);
-  B(-2, 0, 8, 4, 2.7, 14, M.chip);
-  B(4, 0, 8, 10, 5.4, 14, M.chip);
-  B(10, 0, 8, 16, 8.1, 14, M.chip);
+  B(-4, 0, -16, 20, 10.8, 8);
+  N.put(Props.heatsink(), [8, 0, -4]).shade(34, 34, [8, 0.04, -4]);
+  chip(-2, 8, 4, 14, 2.7, 'A');
+  chip(4, 8, 10, 14, 5.4, 'B');
+  chip(10, 8, 16, 14, 8.1, 'C');
   const hubTop = 12.2;
-  world.addCyl(O.x + 8, 10.8, O.z - 4, 2.6, 1.4, M.chip);
+  world.ghost(() => world.addCyl(O.x + 8, 10.8, O.z - 4, 2.6, 1.4, world.M.dark));
+  N.cyl(2.5, 2.6, 1.4, PAL.charcoal, { at: [8, 10.8, -4], seg: 32 }).ring(2.2, 0.12, PAL.mustard, { at: [8, 12.2, -4], rot: [Math.PI / 2, 0, 0] });
 
   // Capacitor forest
   for (const [x, z, h] of [[26, 10, 8], [32, 10, 9], [38, 10, 7], [26, 18, 9], [38, 18, 8], [29, 26, 7], [35, 26, 9], [44, 14, 8]]) {
-    world.addCyl(O.x + x, 0, O.z + z, 2.4, h, M.cap);
-    const top = new THREE.Mesh(new THREE.CircleGeometry(2.3, 24), M.heat);
-    top.rotation.x = -Math.PI / 2;
-    top.position.set(O.x + x, h + 0.02, O.z + z);
-    S.add(top);
+    world.ghost(() => world.addCyl(O.x + x, 0, O.z + z, 2.4, h, world.M.dark));
+    N.put(Props.capacitor(2.4, h), [x, 0, z], x + z).shade(7.4, 7.4, [x, 0.04, z]);
+  }
+
+  // small parts, too low to trip over
+  const r = seeded(29), keepClear = [[-44, 40], [-36, 30], [46, -46], [-21, 30], [20, 36], [36, -24], [40, 42], [28, -12], [36, -12], [44, -12]];
+  for (let i = 0; i < 130; i++) {
+    const x = -48 + r() * 96, z = -48 + r() * 96, turn = r() < 0.5 ? 0 : Math.PI / 2;
+    if (keepClear.some(([a, b]) => Math.hypot(x - a, z - b) < 5.5)) continue;
+    N.put(new Model().box(1.5, 0.28, 0.8, [PAL.ink, PAL.sand, PAL.charcoal][i % 3], { r: 0.06 }).box(0.3, 0.3, 0.84, PAL.steel, { at: [-0.65, 0, 0], r: 0.06 }).box(0.3, 0.3, 0.84, PAL.steel, { at: [0.65, 0, 0], r: 0.06 }), [x, 0.02, z], turn);
   }
 
   // Power-switch button and the hanging cable above it
   const btnMat = new THREE.MeshStandardMaterial({ color: 0x3a0d16, emissive: 0xff2244, emissiveIntensity: 0.6 });
-  const btn = world.addCyl(O.x + 20, 0, O.z + 36, 3, 1, btnMat, { collide: false });
-  const btnLabel = new THREE.Mesh(new THREE.PlaneGeometry(4, 2), new THREE.MeshBasicMaterial({ map: Tex.label('PWR', { bg: '#3a0d16', fg: '#ffd0d8' }), transparent: true }));
-  btnLabel.rotation.x = -Math.PI / 2;
-  btnLabel.position.set(O.x + 20, 1.03, O.z + 36);
-  S.add(btnLabel);
+  world.place(Props.powerSwitch(btnMat), [O.x + 20, 0, O.z + 36]);
   const button = { pos: P(20, 1, 36), mat: btnMat, collider: world.addCollider([O.x + 17, 0, O.z + 33], [O.x + 23, 1, O.z + 39], 'pad') };
   const cableMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.26, 43.5, 10), world.M.cable);
   cableMesh.position.set(O.x + 20, 2.5 + 43.5 / 2, O.z + 34.2);
@@ -103,7 +112,7 @@ function buildCircuit(world, O) {
   };
   // Repair sites: 1 on top of a tall chip (reach it with a grown + Locked bead),
   // 2 behind a wall of swollen capacitors, 3 on the CPU fan's hub.
-  B(-18, 0, 26, -10, 9, 34, M.chip);
+  chip(-18, 26, -10, 34, 9, 'QCP\nCORE');
   const breaks = [
     { id: 1, pos: P(-14, 9, 30), path: [[-14, 25], [-14, 12], [-4, 12]] },
     { id: 2, pos: P(36, 0, -24), path: [[36, -24], [36, -20], [20, -20]] },
@@ -144,9 +153,11 @@ function buildCircuit(world, O) {
   tape.position.set(O.x - 34, 0.5, O.z + 31);
   S.add(tape);
 
+  world.place(N, [O.x, 0, O.z], 0, { cast: false });
+
   // Lights
   [[-30, 30, 0x00e5ff], [25, 25, 0x9b5cff], [10, -20, 0x00e5ff], [-30, -25, 0x5fd38a]].forEach(([x, z, c]) => {
-    const l = new THREE.PointLight(c, 0.9, 80, 1.6);
+    const l = new THREE.PointLight(c, 1.3, 90, 1.4);
     l.position.set(O.x + x, 30, O.z + z);
     S.add(l);
   });

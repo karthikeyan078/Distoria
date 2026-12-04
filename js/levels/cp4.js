@@ -16,34 +16,8 @@ const CP4_LOGS = [
   { pos: [110, 1.6, 60], text: 'Log 20. Board meeting moved to Friday morning. If the human trial fails, nobody can know.' },
 ];
 
-function makePaperRocket() {
-  const v = [0, 0, 3, -2.3, 0, -3, 0, 0, -3, 0, 0, 3, 0, 0, -3, 2.3, 0, -3, 0, 0, 3, 0, 0, -3, 0, -0.9, -3];
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(v, 3));
-  geo.computeVertexNormals();
-  const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: 0xf3f1ea, side: THREE.DoubleSide, roughness: 0.9 }));
-  m.castShadow = true;
-  const g = new THREE.Group();
-  g.add(m);
-  return g;
-}
-
-function makeChipModule(serial, color = 0x0f5a3a) {
-  const g = new THREE.Group();
-  const board = new THREE.Mesh(new THREE.BoxGeometry(3, 4, 0.4), new THREE.MeshStandardMaterial({ color, roughness: 0.5 }));
-  board.position.y = 2;
-  const die = new THREE.Mesh(new THREE.BoxGeometry(1.6, 1.6, 0.3), new THREE.MeshStandardMaterial({ color: 0x15171c }));
-  die.position.set(0, 2.6, 0.3);
-  const contacts = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.5, 0.45), new THREE.MeshStandardMaterial({ color: 0xc9a448, metalness: 0.9, roughness: 0.3 }));
-  contacts.position.y = 0.3;
-  const label = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 0.9), new THREE.MeshBasicMaterial({ map: Tex.label(serial, { w: 256, h: 88, bg: '#f2f2ea', fg: '#111', font: '700 44px "Share Tech Mono", monospace' }) }));
-  label.position.set(0, 1.35, 0.22);
-  g.add(board, die, contacts, label);
-  g.traverse((o) => { if (o.isMesh) o.castShadow = true; });
-  return g;
-}
-
 class Checkpoint4 extends BaseLevel {
+  static World = OfficeWorld;
   static worldOpts() { return { cupboard: true, openRight: true }; }
   static screenCfg() { return SCREEN_CFG.cp1; }
 
@@ -59,17 +33,19 @@ class Checkpoint4 extends BaseLevel {
     this.screen.setState('desktop');
 
     // --- Partition, corkboard, the key and the spec sheet ---
-    W.addBox([134, 0, -60], [137, 150, 200], new THREE.MeshStandardMaterial({ color: 0x3d4a5e, roughness: 0.95 }), { collide: false });
-    W.addBox([133.4, 95, 45], [134, 130, 75], new THREE.MeshStandardMaterial({ map: Tex.cork(), roughness: 0.95 }), { collide: false });
-    const pin = new THREE.Mesh(new THREE.SphereGeometry(0.7, 12, 8), new THREE.MeshStandardMaterial({ color: 0xdc2626 }));
-    pin.position.set(133, 111, 60);
-    S.add(pin);
-    const sheet = new THREE.Mesh(new THREE.PlaneGeometry(9, 9), new THREE.MeshBasicMaterial({ map: Tex.label('SAFE CHIP\nmass 4.66 mg\n—P', { w: 256, h: 256, bg: '#f3f1ea', fg: '#1f2a44', font: '700 40px "Share Tech Mono", monospace' }) }));
-    sheet.rotation.y = -Math.PI / 2; sheet.position.set(133.3, 119, 50);
+    W.ghost(() => W.addBox([134, 0, -60], [137, 150, 200], W.M.dark, { collide: false }));
+    W.place(Props.partition(260, 144), [136, 0, 70], -Math.PI / 2);
+    W.place(Props.corkboard().ball(0.7, PAL.coral, { at: [0, -1.5, 0.7], mat: 'gloss' }), [133.6, 112.5, 60], -Math.PI / 2);
+    const sheet = new THREE.Mesh(new THREE.PlaneGeometry(9, 9), new THREE.MeshBasicMaterial({ map: Tex.label('SAFE CHIP\nmass 4.66 mg\n—P', { w: 256, h: 256, bg: '#f1e6d2', fg: '#3d5470', font: '700 34px "Share Tech Mono", monospace' }), color: 0xd0d0d8 }));
+    sheet.rotation.y = -Math.PI / 2; sheet.position.set(133, 120, 51.5);
     S.add(sheet);
-    const photo = new THREE.Mesh(new THREE.PlaneGeometry(8, 6), new THREE.MeshBasicMaterial({ map: Tex.label('PETER + L.\nteam lunch', { w: 256, h: 192, bg: '#d8c9a8', fg: '#3a2a1a', font: '700 30px Caveat, cursive' }) }));
-    photo.rotation.y = -Math.PI / 2; photo.position.set(133.3, 102, 69);
+    const photo = new THREE.Mesh(new THREE.PlaneGeometry(8, 6), new THREE.MeshBasicMaterial({ map: Tex.lunch(), color: 0xb9b9c4 }));
+    photo.rotation.y = -Math.PI / 2; photo.position.set(133, 120, 68);
     S.add(photo);
+    const boardLight = new THREE.PointLight(new THREE.Color(0xffc98a).convertSRGBToLinear(), 1.1, 75, 1.2); // a small lamp over the board
+    boardLight.position.set(122, 128, 60);
+    S.add(boardLight);
+    W.place(new Model().tube([[134, 132, 60], [130, 135, 60], [126, 133, 60]], 0.4, PAL.brass, { mat: 'metal' }).cyl(0.9, 2.2, 2.4, PAL.teal, { at: [126, 130.6, 60] }).ball(1.1, 0xffe9bf, { at: [126, 130.6, 60], mat: 'glow' }), [0, 0, 0]);
     this.keyPos = new V3(133, 106, 60);
     this.keyMesh = this.makeKey();
     this.keyMesh.position.copy(this.keyPos);
@@ -81,11 +57,10 @@ class Checkpoint4 extends BaseLevel {
     this.scanT = 0;
 
     // --- The paper plane on the ruler ramp; Burst launch uses ALL stored units ---
-    const ruler = new THREE.Mesh(new THREE.BoxGeometry(12, 0.4, 2.6), new THREE.MeshStandardMaterial({ color: 0xe8d36a, roughness: 0.6 }));
-    ruler.position.set(73, 76.3, 30); ruler.rotation.z = 0.2; ruler.castShadow = true;
-    S.add(ruler);
+    W.place(Props.ruler(), [73, 76.3, 30]).rotation.z = 0.2;
+    W.place(new Model().put(Props.eraser(), [0, 0, 0], Math.PI / 2, 0.7).shade(16, 5, [-4, 0.03, 0]), [77, DESK_Y, 30]); // holds the ramp up
     this.launchPos = new V3(74, 77.9, 30);
-    this.rocket = makePaperRocket();
+    this.rocket = Props.paperPlane().build({ cast: false });
     S.add(this.rocket);
     this.resetRocket();
     this.addInteract({ prompt: () => `Board the paper plane (mass: ${this.grip.units.toFixed(1)} of ${LAUNCH_MIN} units needed)`, r: 5, pos: this.launchPos, when: () => !this.f.keyDown && this.rocket.visible && !this.flight, action: () => this.startAim() });
@@ -93,11 +68,11 @@ class Checkpoint4 extends BaseLevel {
     this.trail.visible = false; this.trail.frustumCulled = false;
     S.add(this.trail);
     // spare mass on the desk to load the launch with
-    gripProp(this, { name: 'Stapler', size: [3, 3, 10], pos: [-40, DESK_Y, 24], color: 0x8a1c2b, mass: 4 });
-    gripProp(this, { name: 'Tape roll', shape: 'cyl', size: [5, 2.4, 5], pos: [30, DESK_Y, 26], color: 0xdedede, mass: 3, collide: false });
-    gripProp(this, { name: 'Paper ball', shape: 'ball', size: [5, 5, 5], pos: [-20, DESK_Y, 14], color: 0xf1efe8, mass: 1, collide: false });
+    gripProp(this, { name: 'Stapler', size: [3, 3, 10], pos: [-40, DESK_Y, 24], model: Props.stapler(), mass: 4 });
+    gripProp(this, { name: 'Tape roll', shape: 'cyl', size: [5, 2.4, 5], pos: [30, DESK_Y, 26], model: Props.tapeRoll(), mass: 3, collide: false });
+    gripProp(this, { name: 'Paper ball', shape: 'ball', size: [5, 5, 5], pos: [-20, DESK_Y, 14], model: Props.paperBall(5, 4), mass: 1, collide: false });
     // the floor vent: a column of warm air
-    W.addBox([VENT.x - 8, 0, VENT.z - 5], [VENT.x + 8, 0.6, VENT.z + 5], new THREE.MeshStandardMaterial({ color: 0x9aa3b0, metalness: 0.6, roughness: 0.4 }), { collide: false });
+    W.place(Props.floorVent().shade(22, 16, [0, 0.12, 0]), [VENT.x, 0, VENT.z]);
     this.ventT = 0;
 
     // --- Getting down; the key on the floor ---
@@ -117,42 +92,35 @@ class Checkpoint4 extends BaseLevel {
       this.cat.onInvestigate = (p) => { this.drone.lure = { t: 8, get: () => this.cat.pos }; this.say('qubitlure', 'Qubit chased the sound… and the drone is following her! Go!'); };
       this.enemies.push(this.cat);
     }
+    W.settle(this);
   }
 
   makeKey() {
-    const gold = new THREE.MeshStandardMaterial({ color: 0xd4a93c, metalness: 0.9, roughness: 0.25 });
-    const g = new THREE.Group();
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(1.5, 0.4, 10, 24), gold); ring.position.y = 2.4;
-    const shaft = new THREE.Mesh(new THREE.BoxGeometry(0.5, 4.5, 0.5), gold);
-    const t1 = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.6, 1.2), gold); t1.position.set(0, -1.8, 0.7);
-    const t2 = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.5, 0.9), gold); t2.position.set(0, -1.0, 0.6);
-    const tag = new THREE.Mesh(new THREE.CircleGeometry(0.8, 12), new THREE.MeshStandardMaterial({ color: 0xff8ab0, side: THREE.DoubleSide })); tag.position.set(0, 4.2, 0);
-    g.add(ring, shaft, t1, t2, tag);
-    g.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+    const g = Props.key().build({ cast: false });
     g.rotation.y = Math.PI / 2;
     return g;
   }
 
   buildCupboard() {
-    const W = this.world, S = this.scene, plastic = W.M.plastic;
-    W.addBox([-80, 0, -45], [-42, 50, 38], plastic);
-    W.addBox([-80, 50, -45], [-78, 72, 38], plastic);
-    W.addBox([-44, 50, -45], [-42, 72, 38], plastic);
-    W.addBox([-80, 50, -45], [-42, 72, -43], plastic);
-    this.door = new THREE.Group();
-    this.door.position.set(-78, 50, 38.2);
-    const panel = new THREE.Mesh(new THREE.BoxGeometry(34, 21.5, 0.8), W.M.dark);
-    panel.position.set(17, 10.75, 0); panel.castShadow = true;
-    const plate = new THREE.Mesh(new THREE.BoxGeometry(2.4, 3, 0.2), new THREE.MeshStandardMaterial({ color: 0xd4a93c, metalness: 0.9, roughness: 0.3 }));
-    plate.position.set(18, 11, 0.45);
-    const hole = new THREE.Mesh(new THREE.BoxGeometry(0.5, 1.4, 0.1), new THREE.MeshBasicMaterial({ color: 0x050505 }));
-    hole.position.set(18, 11, 0.56);
-    this.door.add(panel, plate, hole);
-    S.add(this.door);
-    W.camBlockers.push(panel);
+    const W = this.world, S = this.scene, dark = W.M.dark;
+    W.ghost(() => {
+      W.addBox([-80, 0, -45], [-42, 50, 38], dark);
+      W.addBox([-80, 50, -45], [-78, 72, 38], dark);
+      W.addBox([-44, 50, -45], [-42, 72, 38], dark);
+      W.addBox([-80, 50, -45], [-42, 72, -43], dark);
+      W.addBox([-66, 56.5, 38.6], [-56, 58, 41], dark); // the handle
+      W.addBox([-75, 50, 12], [-45, 51.5, 16], dark);   // the chip rack
+    });
+    const shell = new Model().box(34, 22, 1, PAL.beige, { at: [-61, 50, -42.6] });
+    for (const x of [-79, -43]) shell.box(2, 22, 83, PAL.cream, { at: [x, 50, -3.5], r: 0.3 });
+    shell.box(34, 0.1, 80, PAL.wood, { at: [-61, 49.95, -3], mat: 'wood', r: 0.02 });
+    shell.box(10, 1.5, 1.8, PAL.walnut, { at: [-61, 56.5, 40.1], mat: 'wood', r: 0.4 });
+    for (const x of [-65, -57]) shell.box(1, 1, 1.6, PAL.brass, { at: [x, 56.8, 39], mat: 'metal' });
+    W.place(shell.put(Props.chipRack(), [-60, 50, 14]), [0, 0, 0]);
+    this.door = W.place(Props.cupboardDoor(), [-78, 50, 38.2], 0, { cast: false });
+    W.camBlockers.push(this.door.children[0]);
     this.doorCollider = W.addCollider([-78, 50, 37.6], [-44, 71.5, 38.8]);
     this.doorT = 0;
-    W.addBox([-66, 56.5, 38.6], [-56, 58, 41], W.M.metal);
     const wire = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.26, 57, 10), W.M.cable);
     wire.position.set(-61, 28.5, 41.4);
     S.add(wire);
@@ -170,11 +138,10 @@ class Checkpoint4 extends BaseLevel {
     note.rotation.y = Math.PI / 2; note.position.set(-77.9, 55, 28);
     S.add(note);
     this.addInteract({ prompt: 'Read Peter’s note', r: 6, pos: new V3(-76, 52, 28), when: () => this.f.doorOpen, action: () => this.readChipNote() });
-    W.addBox([-75, 50, 12], [-45, 51.5, 16], W.M.dark);
     // a spring clip pins every chip in the rack: shrink it to free them
-    this.clip = gripProp(this, { name: 'Spring clip', size: [30, 0.8, 1], pos: [-60, 55.6, 14], color: 0xc0c6d0, mass: 2, collide: false });
+    this.clip = gripProp(this, { name: 'Spring clip', size: [30, 0.8, 1], pos: [-60, 55.6, 14], model: Props.springClip(), mass: 2, collide: false });
     this.chips = CHIPS.map((c, i) => {
-      const m = makeChipModule(c.serial);
+      const m = Props.safeChip(c.serial).build({ cast: false });
       const x = -72 + i * 6;
       m.position.set(x, 51.5, 14);
       S.add(m);
@@ -418,7 +385,7 @@ class Checkpoint4 extends BaseLevel {
     if (this.clip.s > 0.5) { this.say('clip', 'The spring clip pins them all. Shrink it down and it’ll slide off.'); return; }
     if (chip.serial !== SAFE_SERIAL) {
       chip.dead = true;
-      chip.mesh.children[0].material = new THREE.MeshStandardMaterial({ color: 0x2a1a1a });
+      chip.mesh.children.forEach((m) => { if (!m.material.map) m.material = new THREE.MeshStandardMaterial({ color: 0x1c1210, roughness: 0.9 }); }); // burnt
       this.fx.burst(chip.pos, 30, 0xffd27a, 9, 0.5);
       Sound.zap(); Sound.alarm();
       this.hurt(25, 'zap');

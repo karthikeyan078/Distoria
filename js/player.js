@@ -296,16 +296,14 @@ class Player {
   // Protective suit from Checkpoint 2: pen-cap helmet, paper-clip chest plate, sticky-note cape.
   setSuit(on) {
     if (on && !this.suit) {
-      const s = new THREE.Group();
-      const helmet = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.27, 0.42, 16), new THREE.MeshStandardMaterial({ color: 0x1d4ed8, roughness: 0.3 }));
-      helmet.position.y = 1.78;
+      const s = new Model().add(new THREE.PlaneGeometry(0.55, 0.7, 1, 6), PAL.mustard, { mat: 'leaf', at: [0, 1.05, -0.3], rot: [0.15, 0, 0] }).build({ cast: false });
+      const helmet = Props.penCap().build({ cast: false });
+      helmet.position.y = 1.57; helmet.rotation.y = Math.PI; helmet.scale.set(0.3, 0.15, 0.3);
       const visor = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.08, 0.05), new THREE.MeshStandardMaterial({ color: 0x00e5ff, emissive: 0x00e5ff, emissiveIntensity: 1.5 }));
       visor.position.set(0, 1.66, 0.24);
       const plate = new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.035, 6, 20), new THREE.MeshStandardMaterial({ color: 0xc0c6d0, metalness: 0.9, roughness: 0.2 }));
       plate.position.set(0, 1.18, 0.27); plate.scale.set(1, 1.5, 1);
-      const cape = new THREE.Mesh(new THREE.PlaneGeometry(0.55, 0.7), new THREE.MeshStandardMaterial({ color: 0xffe066, side: THREE.DoubleSide, roughness: 0.9 }));
-      cape.position.set(0, 1.05, -0.3); cape.rotation.x = 0.15;
-      [helmet, visor, plate, cape].forEach((m) => { m.castShadow = true; s.add(m); });
+      s.add(helmet, visor, plate);
       (this.rig ? this.model : this.upper).add(s);
       this.suit = s;
     } else if (!on && this.suit) {

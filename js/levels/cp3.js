@@ -10,6 +10,7 @@ const CP3_LOGS = [
 ];
 
 class Checkpoint3 extends BaseLevel {
+  static World = OfficeWorld;
   static worldOpts() { return {}; }
   static screenCfg() { return SCREEN_CFG.cp1; }
 
@@ -40,8 +41,9 @@ class Checkpoint3 extends BaseLevel {
     S.add(wire);
     this.portGlow = new THREE.Mesh(new THREE.PlaneGeometry(5, 3.5), new THREE.MeshBasicMaterial({ color: 0x00e5ff, transparent: true, opacity: 0.75 }));
     this.portGlow.rotation.y = Math.PI / 2;
-    this.portGlow.position.set(-52.9, 110, -2);
+    this.portGlow.position.set(-52.5, 110, -2);
     S.add(this.portGlow);
+    W.place(new Model().box(0.5, 4.5, 6, PAL.steel, { c: true, mat: 'metal' }), [-52.8, 110, -2]);
     this.addInteract({
       prompt: 'Climb the main wire', r: 2.6, when: () => !this.f.inside && this.onDesk(),
       dist: () => this.hDist(new V3(this.outCable.x, 0, this.outCable.z)),
@@ -51,17 +53,18 @@ class Checkpoint3 extends BaseLevel {
 
     // --- Coin-cell batteries: siphon them for Lock charges ---
     this.cells3 = [
-      gripProp(this, { name: 'CMOS coin cell', shape: 'disc', size: [4, 0.8, 4], pos: [O.x - 36, 0, O.z + 30], color: 0xc0c6d0, mass: 2, collide: false }),
-      gripProp(this, { name: 'Coin cell (hidden)', shape: 'disc', size: [4, 0.8, 4], pos: [O.x + 46, 0, O.z - 46], color: 0xc0c6d0, mass: 2, collide: false }),
+      gripProp(this, { name: 'CMOS coin cell', shape: 'disc', size: [4, 0.8, 4], pos: [O.x - 36, 0, O.z + 30], model: Props.coinCell(), mass: 2, collide: false }),
+      gripProp(this, { name: 'Coin cell (hidden)', shape: 'disc', size: [4, 0.8, 4], pos: [O.x + 46, 0, O.z - 46], model: Props.coinCell(), mass: 2, collide: false }),
     ];
     this.cells3.forEach((c) => { c.used = false; });
 
     // --- Repair 1: a bead you grow into a step, then Lock before it decays ---
-    this.bead = gripProp(this, { name: 'Solder bead', size: [3, 3, 3], pos: [O.x - 21, 0, O.z + 30], color: 0xb8bec8, mass: 2, min: 0.5, max: 2.5 });
+    this.bead = gripProp(this, { name: 'Solder bead', size: [3, 3, 3], pos: [O.x - 21, 0, O.z + 30], model: Props.solderBead(), mass: 2, min: 0.5, max: 2.5 });
     // --- Repair 2: three swollen capacitors that must be shrunk to EXACT spec ---
     this.caps = [28, 36, 44].map((x, i) => {
-      const it = gripProp(this, { name: `Capacitor C${i + 1}`, shape: 'cyl', size: [4.8, 8, 4.8], pos: [O.x + x, 0, O.z - 12], color: 0x1d3f8a, mass: 1, min: 0.5, max: 2.5, scale: 2, spec: '1.00×' });
-      it.ok = false;
+      const sleeve = new THREE.MeshStandardMaterial({ color: new THREE.Color(PAL.coral).convertSRGBToLinear(), roughness: 0.35 });
+      const it = gripProp(this, { name: `Capacitor C${i + 1}`, shape: 'cyl', size: [4.8, 8, 4.8], pos: [O.x + x, 0, O.z - 12], model: Props.capacitor(2.4, 8, sleeve, true), mass: 1, min: 0.5, max: 2.5, scale: 2, spec: '1.00×' });
+      it.ok = false; it.sleeve = sleeve;
       it.onChange = (c) => this.checkCap(c);
       return it;
     });
@@ -84,6 +87,7 @@ class Checkpoint3 extends BaseLevel {
     // --- The hidden partition (the twist) ---
     this.twistPos = P3(40, 0, 42);
     this.buildTwistRoom();
+    W.settle(this);
 
     // --- Restart: the hanging cable over PWR ---
     this.addInteract({
@@ -161,7 +165,7 @@ class Checkpoint3 extends BaseLevel {
     if (Math.abs(c.s - 1) < 0.08 && !c.ok) {
       c.ok = true; c.locked = true;
       this.grip.setScale(c, 1);
-      c.mesh.material = new THREE.MeshStandardMaterial({ color: 0x1f8a4a, roughness: 0.3, metalness: 0.4 });
+      c.sleeve.color.set(PAL.leaf).convertSRGBToLinear();
       Sound.unlock();
       this.f.capsOk++;
       this.ui.toast(`${c.name} at spec (${this.f.capsOk}/3)`);
