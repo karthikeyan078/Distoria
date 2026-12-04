@@ -4,7 +4,7 @@
 const GUIDE = {
   1: {
     tasks: [
-      'Liyan is now under two centimetres tall, down on the office floor. The way back to normal size starts with Peter’s computer, up on the desk. Find a way up and turn it on.',
+      'First, find a way up to the desk. Then turn on Peter’s computer.',
       'The computer is on, but it is locked. Peter hid clues to his password around the desk. Find all three, then type the password by jumping on the keys.',
       'We are in. Peter’s calibration file can help reverse the shrink. Use the giant mouse to open the folder called Calibrated Files.',
       'The folder is open. Now find Peter’s USB drive, plug it into the computer, and copy the calibration file onto it.',

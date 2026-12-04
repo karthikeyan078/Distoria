@@ -3,14 +3,16 @@ class Input {
   constructor(el) {
     this.el = el;
     this.down = new Set(); this.pressed = new Set();
-    this.dx = 0; this.dy = 0; this.wheel = 0; this.locked = false;
+    this.dx = 0; this.dy = 0; this.wheel = 0; this.locked = false; this.stick = null;
     this.onLockChange = null;
     addEventListener('keydown', (e) => {
       if (['Tab', 'Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
-      if (!e.repeat) this.pressed.add(e.code);
-      this.down.add(e.code);
+      const code = Settings.translate(e.code);
+      if (!code) return;
+      if (!e.repeat) this.pressed.add(code);
+      this.down.add(code);
     });
-    addEventListener('keyup', (e) => this.down.delete(e.code));
+    addEventListener('keyup', (e) => this.down.delete(Settings.translate(e.code)));
     addEventListener('blur', () => this.down.clear());
     document.addEventListener('mousemove', (e) => {
       if (this.locked) { this.dx += e.movementX; this.dy += e.movementY; }
@@ -39,6 +41,7 @@ class Input {
       left: d('KeyA') || d('ArrowLeft'), right: d('KeyD') || d('ArrowRight'),
       sprint: d('ShiftLeft') || d('ShiftRight'),
       jumpPressed: this.pressed.has('Space'),
+      stick: this.stick,
     };
   }
 
@@ -60,8 +63,9 @@ class CameraController {
   }
 
   update(dt, player, input) {
-    this.yaw -= input.dx * 0.0024;
-    this.pitch = clamp(this.pitch + input.dy * 0.0024, -0.7, 1.25); // -0.7: can look up at tall targets (e.g. CP2 coil 3)
+    const sens = 0.0024 * Settings.get('sens') / 100;
+    this.yaw -= input.dx * sens;
+    this.pitch = clamp(this.pitch + input.dy * sens, -0.7, 1.25); // -0.7: can look up at tall targets (e.g. CP2 coil 3)
     this.dist = clamp(this.dist + input.wheel * 0.8, 3, 16);
 
     const tx = player.pos.x, ty = player.pos.y + 1.3, tz = player.pos.z;
@@ -84,26 +88,24 @@ class CameraController {
 
 const LEVELS = { 1: Checkpoint1, 2: Checkpoint2, 3: Checkpoint3, 4: Checkpoint4, 5: Checkpoint5 };
 
-function goToCheckpoint(n, skip) {
-  if (skip) Progress.saveTask(n, null); // restart / replay: from the first task
-  location.href = location.pathname + '?cp=' + n + (skip ? '&skip=1' : '');
+function goToCheckpoint(n, restart) {
+  if (restart) Progress.saveTask(n, null); // from the first task
+  location.href = location.pathname + '?cp=' + n + (restart ? '&skip=1' : '');
 }
+const goToMenu = () => { location.href = location.pathname; };
 
 (async function main() {
   try {
     await Promise.race([
-      Promise.all(['600 30px Caveat', '900 30px Orbitron', '20px "Share Tech Mono"'].map((f) => document.fonts.load(f))),
+      Promise.all(['600 30px Caveat', '900 30px Orbitron', '20px "Share Tech Mono"', '700 30px Rajdhani', '500 16px Inter'].map((f) => document.fonts.load(f))),
       new Promise((r) => setTimeout(r, 2500)),
     ]);
   } catch (e) { /* fonts are optional */ }
 
-  const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' }); // ask for the fast graphics card
-  const maxRatio = Math.min(devicePixelRatio, 1.5);
-  renderer.setPixelRatio(maxRatio);
+  const renderer = new THREE.WebGLRenderer({ antialias: Settings.get('aa') === 'on', powerPreference: 'high-performance' }); // ask for the fast graphics card
   renderer.setSize(innerWidth, innerHeight);
   renderer.outputEncoding = THREE.sRGBEncoding;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.25;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   document.getElementById('game').appendChild(renderer.domElement);
@@ -114,9 +116,8 @@ function goToCheckpoint(n, skip) {
   const camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.1, 2000);
 
   const params = new URLSearchParams(location.search);
-  const done = Progress.get();
-  const firstOpen = [1, 2, 3, 4, 5].find((n) => !done.includes(n)) || 1;
-  const cp = clamp(parseInt(params.get('cp'), 10) || firstOpen, 1, 5);
+  const inMenu = !params.has('cp'); // the main menu is set in Checkpoint 1's office
+  const cp = clamp(parseInt(params.get('cp'), 10) || 1, 1, 5);
   const LevelClass = LEVELS[cp];
   const screen = new ComputerScreen(LevelClass.screenCfg());
   const world = new (LevelClass.World || World)(scene, screen, LevelClass.worldOpts());
@@ -125,17 +126,8 @@ function goToCheckpoint(n, skip) {
   const input = new Input(renderer.domElement);
   const camCtl = new CameraController(camera, world);
   const level = new LevelClass({ renderer, scene, camera, world, player, ui, input, camCtl, screen });
+  Video.start(renderer, world);
   window.distoria = { level, world, player }; // handy for debugging in the console
-
-  // Chapter select
-  const sel = document.getElementById('cp-select');
-  for (let n = 1; n <= 5; n++) {
-    const b = document.createElement('button');
-    b.className = 'cp-btn' + (n === cp ? ' sel' : '');
-    b.innerHTML = `<b>CHECKPOINT ${n}${done.includes(n) ? '<span class="ok">✔</span>' : ''}</b>${CHECKPOINTS[n]}`;
-    b.onclick = () => { if (n !== cp) goToCheckpoint(n); };
-    sel.appendChild(b);
-  }
 
   addEventListener('resize', () => {
     camera.aspect = innerWidth / innerHeight;
@@ -144,43 +136,57 @@ function goToCheckpoint(n, skip) {
   });
 
   let paused = false;
-  const skip = params.has('skip');
-  const btnPlay = document.getElementById('btn-play');
-  // Task select: continues from the saved task by default; click another to start there instead
-  const taskSel = document.getElementById('task-select');
-  const names = level.taskDefs().map((t) => t.title);
-  const pickTask = (n) => {
-    level.startTask = n;
-    [...taskSel.children].forEach((b, i) => b.classList.toggle('sel', i + 1 === n));
-    btnPlay.textContent = n > 1 ? `Start at task ${n}` : skip ? `Retry Checkpoint ${cp}` : `Play Checkpoint ${cp}`;
-  };
-  names.forEach((t, i) => {
-    const b = document.createElement('button');
-    b.className = 'cp-btn';
-    b.textContent = t;
-    b.onclick = () => pickTask(i + 1);
-    taskSel.appendChild(b);
-  });
-  const saved = Progress.saves()[cp];
-  pickTask(saved ? clamp(saved.task, 1, names.length) : 1);
-  btnPlay.onclick = () => {
+  const task = parseInt(params.get('task'), 10), saved = Progress.saves()[cp];
+  level.startTask = clamp(task || (saved ? saved.task : 1), 1, level.taskDefs().length);
+
+  function begin(skip) {
     Sound.init();
+    // started with a controller: browsers keep sound off until the mouse or keyboard is used once
+    if (Pad.active) ['mousedown', 'keydown'].forEach((e) => addEventListener(e, () => Sound.init(), { once: true }));
+    Menu.close();
     input.lock();
-    ui.hide('title-screen');
+    setTimeout(() => input.pressed.clear()); // the key that pressed the button must not skip the film
+    input.pressed.clear();
+    try { localStorage.setItem('distoria.last', cp); } catch (e) { /* storage unavailable */ }
     level.start(skip || level.startTask > 1);
+  }
+  function pause(on) {
+    if (on === paused || (on && !['play', 'intro', 'cutscene'].includes(level.mode))) return;
+    if (on && input.locked) document.exitPointerLock(); // pauses through onLockChange
+    else { paused = on; ui.showPause(on); input.pressed.clear(); if (!on) input.lock(); }
+  }
+  // the saved game: where "Continue" goes
+  Menu.save = () => {
+    const tasks = Progress.saves(), done = Progress.get(), all = [1, 2, 3, 4, 5];
+    if (!Object.keys(tasks).length && !done.length) return null;
+    let n = 0;
+    try { n = +localStorage.getItem('distoria.last'); } catch (e) { /* storage unavailable */ }
+    if (!tasks[n]) n = all.find((i) => tasks[i] && !done.includes(i)) || all.find((i) => !done.includes(i)) || 5;
+    return { n, text: `Checkpoint ${n}, task ${tasks[n] ? tasks[n].task : 1}` };
   };
+  Object.assign(Menu.actions, {
+    newGame() {
+      const go = () => {
+        try { ['completed', 'flags', 'tasks', 'last'].forEach((k) => localStorage.removeItem('distoria.' + k)); } catch (e) { /* storage unavailable */ }
+        level.startTask = 1;
+        begin(false);
+      };
+      if (Menu.save()) Menu.dialog({ title: 'Start a new game?', text: 'Your saved progress will be erased.', yes: 'Yes, start new', run: go });
+      else go();
+    },
+    continue: () => { const s = Menu.save(); if (s) goToCheckpoint(s.n); },
+    start: () => begin(params.has('skip')),
+    jump: (n, t) => { location.href = `${location.pathname}?cp=${n}&task=${t}`; },
+    resume: () => pause(false),
+    leave: () => Menu.dialog({ title: 'Return to main menu?', text: 'Are you sure you want to leave your current session?', note: 'Finished tasks are saved. Progress inside the current task may be lost.', yes: 'Yes, exit', run: goToMenu }),
+  });
   input.onLockChange = (locked) => {
     const active = ['play', 'intro', 'cutscene'].includes(level.mode);
-    if (!locked && active) { paused = true; ui.showPause(true); }
-    else if (locked) { paused = false; ui.showPause(false); }
+    if (!locked && active && !paused) { paused = true; ui.showPause(true); }
+    else if (locked && paused) { paused = false; ui.showPause(false); }
   };
-  document.getElementById('btn-resume').onclick = () => {
-    input.lock();
-    // If pointer lock is refused (e.g. clicked too soon after Esc), still unpause.
-    setTimeout(() => { if (!input.locked) { paused = false; ui.showPause(false); } }, 300);
-  };
-  document.getElementById('btn-restart').onclick = () => goToCheckpoint(cp, true);
-  document.getElementById('btn-menu').onclick = () => goToCheckpoint(cp);
+  addEventListener('keydown', (e) => { if (!e.repeat && !Menu.isOpen && Settings.translate(e.code) === 'Escape' && !level.overlay) pause(true); });
+  Object.assign(Pad, { input, level, pause });
   renderer.domElement.addEventListener('click', () => {
     if ((level.mode === 'play' || level.mode === 'intro') && !input.locked) input.lock();
   });
@@ -192,25 +198,34 @@ function goToCheckpoint(n, skip) {
     for (const m of [].concat(o.material || [])) for (const t of [m.map, m.bumpMap]) if (t && t.image) renderer.initTexture(t);
   });
   renderer.compile(scene, camera);
+  if (level.film) level.film.warm();
   hidden.forEach((o) => { o.visible = false; });
   renderer.render(scene, camera);
 
+  if (inMenu) Menu.open('main'); else Menu.open('ready', { n: cp, title: CHECKPOINTS[cp] });
   document.getElementById('loading').classList.add('hidden');
 
   const clock = new THREE.Clock();
-  let titleT = 0, slow = 0, seen = 0, ratio = maxRatio;
+  let titleT = 0, slow = 0, seen = 0, ratio = Video.ratio, chosen = ratio;
   function frame() {
     requestAnimationFrame(frame);
     const real = clock.getDelta(), dt = Math.min(real, 0.05);
     // If the computer can't keep up, draw a little less sharply instead of stuttering
     if (level.mode === 'play' && !paused && real < 0.25) {
+      if (chosen !== Video.ratio) ratio = chosen = Video.ratio; // changed in Options
       seen++; if (real > 0.021) slow++;
       if (seen === 120) {
         if (slow > 40 && ratio > 0.65) { ratio = Math.max(0.65, ratio * 0.85); renderer.setPixelRatio(ratio); }
         seen = slow = 0;
       }
     }
-    if (level.mode === 'title') {
+    Pad.update(dt);
+    if (level.mode === 'title' && inMenu && level.film) {
+      titleT += dt;
+      screen.update(dt);
+      world.update(dt);
+      level.film.menu(titleT, dt);
+    } else if (level.mode === 'title') {
       titleT += dt;
       const a = 0.4 + Math.sin(titleT * 0.05) * 0.9;
       camera.position.set(Math.sin(a) * 170, 125 + Math.sin(titleT * 0.2) * 10, 40 + Math.cos(a) * 170);
@@ -222,7 +237,7 @@ function goToCheckpoint(n, skip) {
       level.update(dt);
     }
     input.endFrame();
-    renderer.render(scene, camera);
+    if (!(level.draw && level.draw())) renderer.render(scene, camera);
   }
   frame();
 })();

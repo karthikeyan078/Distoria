@@ -134,14 +134,15 @@ class Player {
     if (this.state === 'climb') { this.updateClimb(dt, inp); this.animate(dt); return; }
     if (this.state === 'frozen') { this.animate(dt); return; }
 
-    const f = (inp.forward ? 1 : 0) - (inp.back ? 1 : 0);
-    const s = (inp.right ? 1 : 0) - (inp.left ? 1 : 0);
+    const st = inp.stick; // controller: any direction, any speed
+    const f = st ? -st.y : (inp.forward ? 1 : 0) - (inp.back ? 1 : 0);
+    const s = st ? st.x : (inp.right ? 1 : 0) - (inp.left ? 1 : 0);
     let mx = -Math.sin(camYaw) * f + Math.cos(camYaw) * s;
     let mz = -Math.cos(camYaw) * f - Math.sin(camYaw) * s;
     const len = Math.hypot(mx, mz);
     if (len > 0) { mx /= len; mz /= len; }
 
-    let speed = inp.sprint ? 14 : 9;
+    let speed = (inp.sprint ? 14 : 9) * (st ? Math.max(0.3, st.m) : 1);
     if (this.carrying && this.carryHeavy) speed *= 0.75;
     if (this.pushing > 0) speed *= 0.55;
     const k = 1 - Math.exp(-(this.onGround ? 14 : 5) * dt);

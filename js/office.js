@@ -61,6 +61,7 @@ class OfficeWorld extends World {
     // window wall
     const win = new THREE.Mesh(new THREE.PlaneGeometry(320, 170), new THREE.MeshBasicMaterial({ map: Tex.city() }));
     win.position.set(0, 185, -59);
+    this.win = win;
     this.scene.add(win);
     for (const y of [95, 269]) F.box(334, 6, 9, PAL.cream, { at: [0, y, -56], r: 0.8 });
     for (const x of [-163, -54, 54, 163]) F.box(5, 174, 6, PAL.cream, { at: [x, 97, -57], r: 0.8 });

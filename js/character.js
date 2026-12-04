@@ -10,7 +10,48 @@ function b64ToTyped(b64, Type) {
   return new Type(u8.buffer);
 }
 
-function buildLiyanRig() {
+// Skin, cloth and hair textures, shared by every body part (made from the pictures inside SKM_Liyan.fbx).
+let liyanMaps = null;
+function liyanTextures(D) {
+  if (liyanMaps) return liyanMaps;
+  const loader = new THREE.TextureLoader();
+  const get = (file, color, backup) => {
+    // if the file can't be loaded, use the small copy stored with the model
+    const t = loader.load('assets/character/' + file, undefined, undefined, () => {
+      if (backup) { const i = new Image(); i.onload = () => { t.image = i; t.needsUpdate = true; }; i.src = backup; }
+    });
+    if (color) t.encoding = THREE.sRGBEncoding;
+    t.anisotropy = 8;
+    return t;
+  };
+  const small = (alpha) => (D.meshes.find((m) => m.map && !!m.alpha === alpha) || {}).map;
+  return liyanMaps = { body: get('body.jpg', true, small(false)), hair: get('hair.webp', true, small(true)), normal: get('normal.jpg'), rough: get('rough.jpg') };
+}
+
+// The model is stored as loose triangles. Corners that touch share one normal, so the surface looks round, not faceted.
+function smoothNormals(pos) {
+  const n = pos.length / 3, out = new Float32Array(pos.length), ids = new Uint32Array(n), seen = new Map(), sum = [];
+  for (let i = 0; i < n; i++) {
+    const k = (Math.round(pos[i * 3] * 200) * 100000 + Math.round(pos[i * 3 + 1] * 200)) * 10000 + Math.round(pos[i * 3 + 2] * 200);
+    let id = seen.get(k);
+    if (id === undefined) { id = seen.size; seen.set(k, id); sum.push(0, 0, 0); }
+    ids[i] = id;
+  }
+  for (let i = 0; i < n; i += 3) {
+    const a = i * 3, b = a + 3, c = a + 6;
+    const ux = pos[b] - pos[a], uy = pos[b + 1] - pos[a + 1], uz = pos[b + 2] - pos[a + 2], vx = pos[c] - pos[a], vy = pos[c + 1] - pos[a + 1], vz = pos[c + 2] - pos[a + 2];
+    const x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx;
+    for (let k = 0; k < 3; k++) { const j = ids[i + k] * 3; sum[j] += x; sum[j + 1] += y; sum[j + 2] += z; }
+  }
+  for (let i = 0; i < n; i++) {
+    const j = ids[i] * 3, l = Math.hypot(sum[j], sum[j + 1], sum[j + 2]) || 1;
+    out[i * 3] = sum[j] / l; out[i * 3 + 1] = sum[j + 1] / l; out[i * 3 + 2] = sum[j + 2] / l;
+  }
+  return out;
+}
+
+// shape(positions, partName): optional, changes the body before it is built (used for Peter)
+function buildLiyanRig(shape) {
   const D = window.DISTORIA_LIYAN;
   if (!D) return null;
   const root = new THREE.Group();
@@ -34,22 +75,25 @@ function buildLiyanRig() {
   });
 
   // meshes (one per body part, each with its own partial skeleton over the shared bones)
-  const loader = new THREE.TextureLoader();
+  const maps = liyanTextures(D);
   const meshes = [];
   for (const m of D.meshes) {
     const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.BufferAttribute(b64ToTyped(m.pos, Float32Array), 3));
+    const pos = b64ToTyped(m.pos, Float32Array);
+    if (shape) shape(pos, m.name);
+    if (/Shirt/.test(m.name)) { // the part hidden under the jacket would poke through it when he moves
+      for (let i = 0; i < pos.length; i += 9) if (pos[i + 1] < 147 && (pos[i + 2] < 3 || Math.abs(pos[i]) > 8.5)) for (let k = 3; k < 9; k++) pos[i + k] = pos[i + k % 3];
+    }
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     if (m.uv) g.setAttribute('uv', new THREE.BufferAttribute(b64ToTyped(m.uv, Float32Array), 2));
     g.setAttribute('skinIndex', new THREE.BufferAttribute(b64ToTyped(m.si, Uint8Array), 4));
     g.setAttribute('skinWeight', new THREE.BufferAttribute(b64ToTyped(m.sw, Uint8Array), 4, true));
     if (m.idx) g.setIndex(new THREE.BufferAttribute(b64ToTyped(m.idx, m.idx32 ? Uint32Array : Uint16Array), 1));
-    g.computeVertexNormals();
-    const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.75, metalness: 0.05 });
-    if (m.map) {
-      mat.map = loader.load(m.map);
-      mat.map.encoding = THREE.sRGBEncoding;
-    } else mat.color.setHex(m.color);
-    if (m.alpha) { mat.alphaTest = 0.4; mat.side = THREE.DoubleSide; }
+    if (m.idx) g.computeVertexNormals();
+    else g.setAttribute('normal', new THREE.BufferAttribute(smoothNormals(pos), 3));
+    const mat = new THREE.MeshStandardMaterial(m.alpha
+      ? { map: maps.hair, roughness: 0.55, alphaTest: 0.35, alphaToCoverage: true, side: THREE.DoubleSide }
+      : { map: maps.body, normalMap: maps.normal, roughnessMap: maps.rough, roughness: 1 });
     const sm = new THREE.SkinnedMesh(g, mat);
     sm.name = m.name;
     new THREE.Matrix4().fromArray(m.matrixWorld).decompose(sm.position, sm.quaternion, sm.scale);

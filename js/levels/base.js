@@ -425,7 +425,7 @@ class BaseLevel {
   stats() {
     const s = [];
     if (this.cfg.time) s.push(['Time remaining', fmtTime(this.time)]);
-    s.push(['Peter’s voice logs', `${this.fragments} / ${this.world.fragments.length}`]);
+    s.push(['Data fragments', `${this.fragments} / ${this.world.fragments.length}`]);
     s.push(['Resets', String(this.resets)]);
     return s;
   }
@@ -434,7 +434,7 @@ class BaseLevel {
     const b = [];
     if (next) b.push({ label: `Next: Checkpoint ${this.n + 1}`, onClick: () => goToCheckpoint(this.n + 1) });
     b.push({ label: 'Replay checkpoint', onClick: () => goToCheckpoint(this.n, true), ghost: !!next });
-    b.push({ label: 'Chapter select', onClick: () => goToCheckpoint(this.n), ghost: true });
+    b.push({ label: 'Main menu', onClick: () => goToMenu(), ghost: true });
     return b;
   }
 
@@ -458,7 +458,7 @@ class BaseLevel {
     Sound.error();
     this.ui.showEnd('FIELD STABILISED',
       'The compression field locked in before you finished. Liyan stays 1.8 cm tall… unless you try again.',
-      this.stats(), [{ label: 'Retry', onClick: () => goToCheckpoint(this.n, true) }, { label: 'Chapter select', onClick: () => goToCheckpoint(this.n), ghost: true }]);
+      this.stats(), [{ label: 'Retry', onClick: () => goToCheckpoint(this.n, true) }, { label: 'Main menu', onClick: () => goToMenu(), ghost: true }]);
   }
 
   // ----- per-frame -----
@@ -574,7 +574,7 @@ class BaseLevel {
         Sound.fragment();
         const idx = W.fragments.indexOf(fr);
         Progress.setFlag(`log:${this.n}-${idx}`, true);
-        this.ui.toast(`Peter’s voice log ${this.fragments}/${W.fragments.length} recovered`);
+        this.ui.toast(`Data fragment ${this.fragments} of ${W.fragments.length}: Peter’s voice log`);
         if (this.logs[idx]) this.ui.vox(this.logs[idx].text, 'PETER');
       }
     }

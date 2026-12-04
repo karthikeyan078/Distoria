@@ -243,7 +243,7 @@ class Checkpoint2 extends BaseLevel {
       const act = c.locked ? 'IN TUNE ✓' : COIL_TARGETS[i] > c.s ? 'POUR ▲ (left mouse)' : 'SIPHON ▼ (right mouse)';
       return `<div class="cp-row${c.locked ? ' ok' : ''}"><span>Coil ${i + 1}</span><b>${now} → ${need} Hz</b><span class="cp-act">${act}</span></div>`;
     }).join('');
-    const html = `<div class="cp-head">${all ? 'CHORD TUNED' : 'TUNE THE COILS'}</div>${rows}`;
+    const html = Pad.text(`<div class="cp-head">${all ? 'CHORD TUNED' : 'TUNE THE COILS'}</div>${rows}`);
     if (html !== this.coilHtml) { el.innerHTML = html; this.coilHtml = html; }
     el.classList.toggle('done', all);
     el.classList.toggle('hidden', this.mode !== 'play');
@@ -260,7 +260,7 @@ class Checkpoint2 extends BaseLevel {
       return `<div class="cp-row${c.dead ? ' ok' : ''}"><span>Coil ${ci + 1}</span><span class="cp-act">${act}</span></div>`;
     }).join('');
     const ground = hot ? '<div class="cp-row"><span>Lamp base</span><span class="cp-act">POUR HOT UNITS (hold left mouse)</span></div>' : '';
-    const html = `<div class="cp-head">${done ? 'COILS DRAINED' : 'DRAIN THE COILS'}</div>${rows}${ground}`;
+    const html = Pad.text(`<div class="cp-head">${done ? 'COILS DRAINED' : 'DRAIN THE COILS'}</div>${rows}${ground}`);
     if (html !== this.coilHtml) { el.innerHTML = html; this.coilHtml = html; }
     el.classList.toggle('done', done && !hot);
     el.classList.toggle('hidden', this.mode !== 'play');

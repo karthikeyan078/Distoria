@@ -1,6 +1,7 @@
 // Procedural sound: everything is synthesised with WebAudio, so there are no audio files to load.
 const Sound = (() => {
-  let ctx = null, master = null, noiseBuf = null, music = null, vac = null, muted = false;
+  let ctx = null, master = null, musicBus = null, sfx = null, noiseBuf = null, music = null, vac = null;
+  const level = { master: 0.8, music: 0.7, sfx: 0.8 };
 
   function init() {
     if (ctx) { if (ctx.state === 'suspended') ctx.resume(); return; }
@@ -8,8 +9,9 @@ const Sound = (() => {
     if (!AC) return;
     ctx = new AC();
     master = ctx.createGain();
-    master.gain.value = muted ? 0 : 0.6;
-    master.connect(ctx.destination);
+    musicBus = ctx.createGain(); sfx = ctx.createGain();
+    musicBus.connect(master); sfx.connect(master); master.connect(ctx.destination);
+    setLevels(level.master, level.music, level.sfx);
     noiseBuf = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
     const d = noiseBuf.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
@@ -26,7 +28,7 @@ const Sound = (() => {
     g.gain.setValueAtTime(0.0001, t);
     g.gain.exponentialRampToValueAtTime(vol, t + attack);
     g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    o.connect(g).connect(master);
+    o.connect(g).connect(sfx);
     o.start(t);
     o.stop(t + dur + 0.05);
   }
@@ -42,7 +44,7 @@ const Sound = (() => {
     const g = ctx.createGain();
     g.gain.setValueAtTime(vol, t);
     g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    s.connect(f).connect(g).connect(master);
+    s.connect(f).connect(g).connect(sfx);
     s.start(t, Math.random());
     s.stop(t + dur + 0.05);
   }
@@ -51,7 +53,7 @@ const Sound = (() => {
     if (!ctx || music) return;
     music = ctx.createGain();
     music.gain.value = 0;
-    music.connect(master);
+    music.connect(musicBus);
     const lp = ctx.createBiquadFilter();
     lp.type = 'lowpass'; lp.frequency.value = 420;
     lp.connect(music);
@@ -78,16 +80,21 @@ const Sound = (() => {
     vac = ctx.createGain(); vac.gain.value = 0;
     s.connect(f).connect(vac);
     o.connect(og).connect(vac);
-    vac.connect(master);
+    vac.connect(sfx);
     s.start(); o.start();
   }
 
   function setVacuum(v) { if (vac) vac.gain.setTargetAtTime(v, ctx.currentTime, 0.15); }
 
-  function setMuted(m) { muted = m; if (master) master.gain.value = m ? 0 : 0.6; }
+  // 0 to 1 each; the factors keep the default settings as loud as the game was mixed
+  function setLevels(m, mu, s) {
+    Object.assign(level, { master: m, music: mu, sfx: s });
+    if (master) { master.gain.value = m * 0.75; musicBus.gain.value = mu / 0.7; sfx.gain.value = s / 0.8; }
+  }
 
   return {
-    setMuted, init, startAmbient, startVacuum, setVacuum,
+    out: () => (ctx ? { ctx, master: musicBus, noiseBuf } : null),
+    setLevels, init, startAmbient, startVacuum, setVacuum,
     jump: () => tone(380, 0.12, { type: 'square', vol: 0.05, slide: 300 }),
     land: () => noise(0.08, { vol: 0.12, freq: 400 }),
     key: () => { tone(1700, 0.04, { type: 'square', vol: 0.05 }); noise(0.06, { vol: 0.25, freq: 3000, q: 3 }); },
@@ -119,5 +126,56 @@ const Sound = (() => {
     unlock: () => { tone(500, 0.08, { type: 'square', vol: 0.08 }); tone(800, 0.12, { type: 'square', vol: 0.08, delay: 0.1 }); noise(0.1, { vol: 0.2, freq: 2000, delay: 0.05 }); },
     boot: () => { tone(110, 1.5, { type: 'sawtooth', vol: 0.12, slide: 330, attack: 0.3 }); [523, 784, 1047].forEach((f, i) => tone(f, 0.5, { type: 'triangle', vol: 0.1, delay: 1.2 + i * 0.15 })); },
     finale: () => { tone(130, 4, { type: 'sawtooth', vol: 0.15, slide: 1200, attack: 1.5 }); [262, 330, 392, 523, 659, 784].forEach((f, i) => tone(f, 1.6, { type: 'triangle', vol: 0.09, delay: 3 + i * 0.12, attack: 0.05 })); },
+  };
+})();
+
+// Film music, played live: soft strings, a distant piano, low hits and a heartbeat, all in a large echoing room.
+const Score = (() => {
+  let bus = null, duckGain = null, room = null;
+
+  function setup() {
+    const o = Sound.out();
+    if (!o) return null;
+    if (bus) return o;
+    const { ctx, master } = o;
+    bus = ctx.createGain(); duckGain = ctx.createGain(); room = ctx.createConvolver();
+    const n = ctx.sampleRate * 4, ir = ctx.createBuffer(2, n, ctx.sampleRate);
+    for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 3.2); }
+    room.buffer = ir;
+    const wet = ctx.createGain(); wet.gain.value = 0.5;
+    bus.connect(duckGain); bus.connect(room); room.connect(wet).connect(duckGain); duckGain.connect(master);
+    return o;
+  }
+
+  // one sound: oscillators -> filter -> volume curve
+  function voice(o, t, dur, freqs, { type = 'sine', vol = 0.1, attack = 0.01, cut = 4000, hold = false, to = 0 }) {
+    const { ctx } = o, f = ctx.createBiquadFilter(), g = ctx.createGain();
+    f.type = 'lowpass'; f.frequency.value = cut;
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(vol, t + attack);
+    if (hold) g.gain.setValueAtTime(vol, t + dur * 0.6);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    f.connect(g).connect(bus);
+    for (const q of freqs) { const s = ctx.createOscillator(); s.type = type; s.frequency.setValueAtTime(q, t); if (to) s.frequency.exponentialRampToValueAtTime(to, t + dur * 0.5); s.connect(f); s.start(t); s.stop(t + dur + 0.1); }
+  }
+  const KIND = {
+    pad: (o, t, notes, dur) => notes.forEach((f, i) => voice(o, t, dur, [f, f * 1.004, f * 0.996], { type: 'sawtooth', vol: i ? 0.035 : 0.06, attack: dur * 0.35, cut: i ? 900 : 260, hold: true })),
+    piano: (o, t, f) => { voice(o, t, 4.5, [f], { type: 'triangle', vol: 0.11, attack: 0.008, cut: 1800 }); voice(o, t, 2, [f * 2.001], { vol: 0.03 }); },
+    boom: (o, t) => { voice(o, t, 4, [72], { vol: 0.5, to: 30 }); voice(o, t, 2.5, [49, 51], { type: 'sawtooth', vol: 0.08, cut: 160 }); },
+    heart: (o, t) => { voice(o, t, 0.3, [62], { vol: 0.4, to: 40 }); voice(o, t + 0.24, 0.35, [54], { vol: 0.3, to: 36 }); },
+    riser: (o, t, dur) => {
+      const { ctx, noiseBuf } = o, s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+      s.buffer = noiseBuf; s.loop = true; f.type = 'bandpass'; f.Q.value = 2;
+      f.frequency.setValueAtTime(200, t); f.frequency.exponentialRampToValueAtTime(3500, t + dur);
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.09, t + dur); g.gain.linearRampToValueAtTime(0.0001, t + dur + 0.15);
+      s.connect(f).connect(g).connect(bus); s.start(t); s.stop(t + dur + 0.3);
+    },
+  };
+
+  return {
+    play(list) { const o = setup(); if (o) for (const [at, kind, ...a] of list) KIND[kind](o, o.ctx.currentTime + at + 0.05, ...a); },
+    duck(on) { if (duckGain) duckGain.gain.setTargetAtTime(on ? 0.55 : 1, Sound.out().ctx.currentTime, 0.4); },
+    // fades out everything that is still playing or planned
+    stop() { if (!bus) return; const { ctx } = Sound.out(), old = duckGain; old.gain.cancelScheduledValues(ctx.currentTime); old.gain.setTargetAtTime(0, ctx.currentTime, 0.5); setTimeout(() => old.disconnect(), 4000); bus = null; duckGain = null; },
   };
 })();

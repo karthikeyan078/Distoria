@@ -9,7 +9,7 @@ class MiniGameBase {
     this.info = document.getElementById('mg-info');
     this.bar = document.getElementById('mg-bar');
     document.getElementById('mg-title').textContent = title;
-    document.getElementById('mg-hint').innerHTML = hint;
+    document.getElementById('mg-hint').innerHTML = Pad.text(hint);
     this.el.classList.remove('hidden');
     this.t = 0;
   }

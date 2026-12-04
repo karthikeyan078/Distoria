@@ -127,38 +127,30 @@ class Checkpoint1 extends BaseLevel {
     W.usb.visible = false;
     this.addInteract({ prompt: () => (this.usbIt && this.usbIt.s > 0.5 ? 'USB drive (too heavy to carry)' : 'Pick up the USB drive'), r: 3.4, pos: () => W.usb.position, when: () => f.usbOut && !f.hasUsb && !f.usbAtPort && this.onDesk(), action: () => this.pickUsb() });
     this.addInteract({ prompt: 'Fit the USB into the port', r: 4.5, pos: W.port.pos, when: () => f.hasUsb && !f.usbAtPort, action: () => this.usbToPort() });
+
+    this.film = new Prologue(this);
   }
 
-  // c_Intro + c_ShrinkSequence
+  // The opening film (see prologue.js)
   updateIntro(dt) {
-    // the story waits at each of these moments until the current line has been spoken
-    const hold = Voice.busy ? [4, 7, 10.4, 13, 15.2].find((h) => h > this.introT) : undefined;
-    const t = this.introT = Math.min(this.introT + dt, hold === undefined ? Infinity : hold - 0.001);
-    const tell = (s) => { this.ui.subtitle(s); Voice.speak(s, 'STORY'); };
-    const cam = this.camera, P = this.player, W = this.world;
-    const ev = (at, fn) => this.introAt(at, fn);
-    ev(0.01, () => { tell('11:47 PM. Peter left an hour ago, but his program is still running.'); P.model.visible = false; this.screen.setState('code'); });
-    ev(4, () => tell('Liyan sits down at Peter’s desk to finish the night’s work.'));
-    ev(5.5, () => Sound.staticBurst(1.6, 0.14));
-    ev(7, () => { tell('…what is that?'); Sound.beam(); this.screen.setState('beam'); });
-    ev(8.6, () => this.ui.flash('#ffffff', 1, 300));
-    ev(9.3, () => { this.screen.setState('off'); P.model.visible = true; P.act('wake_up', 2.3); this.ui.subtitle(null); this.ui.flash('#ffffff', 0, 2500); });
-    ev(11.6, () => P.act('looking_around', 4));
-    ev(10.4, () => tell('When the light fades, the office is… enormous.'));
-    ev(13, () => tell('No. The office didn’t grow. Liyan shrank.'));
-    if (t < 9.3) {
-      const shake = t > 5 ? Math.pow((t - 5) / 4, 2) * 0.9 : 0;
-      cam.position.set((Math.random() - 0.5) * shake, 118 + (Math.random() - 0.5) * shake, 80 - t * 1.4);
-      cam.lookAt(0, 100, -28);
-      this.screen.glitch = clamp((t - 4) / 3.5, 0, 1);
-      W.monitorLight.intensity = t > 7 ? 1.5 + (t - 7) * 3 : 0.9 + Math.random() * 0.3 * this.screen.glitch;
-    } else {
-      W.monitorLight.intensity = 0;
-      const k = smooth(clamp((t - 9.3) / 5.5, 0, 1));
-      this.orbitCamera(new V3(P.pos.x, P.pos.y + 1.3, P.pos.z), lerp(Math.PI * 0.85, 0.6, k), lerp(0.05, 0.3, k), lerp(2.6, 7, k));
-      P.animate(dt);
-    }
-    if (t > 15.2 || this.input.consume('Enter') || !Settings.get('intro')) { Voice.stop(); this.finishIntro(); }
+    if (this.film.update(dt) || this.input.consume('Enter') || !Settings.get('intro')) this.finishIntro();
+  }
+
+  finishIntro() {
+    this.film.end();
+    Voice.stop();
+    super.finishIntro();
+  }
+
+  update(dt) {
+    super.update(dt);
+    if (this.mode === 'intro') this.film.light();
+  }
+
+  draw() {
+    if (!(this.mode === 'intro' && this.film.scene) && !(this.mode === 'title' && this.film.menuOn)) return false;
+    this.film.draw();
+    return true;
   }
 
   onStart() {
