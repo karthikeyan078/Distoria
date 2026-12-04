@@ -6,6 +6,7 @@ class Input {
     this.dx = 0; this.dy = 0; this.wheel = 0; this.locked = false; this.stick = null;
     this.onLockChange = null;
     addEventListener('keydown', (e) => {
+      if (Menu.isOpen) return; // menus and their text boxes handle their own keys
       if (['Tab', 'Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
       const code = Settings.translate(e.code);
       if (!code) return;
@@ -89,7 +90,7 @@ class CameraController {
 const LEVELS = { 1: Checkpoint1, 2: Checkpoint2, 3: Checkpoint3, 4: Checkpoint4, 5: Checkpoint5 };
 
 function goToCheckpoint(n, restart) {
-  if (restart) Progress.saveTask(n, null); // from the first task
+  if (restart) { Progress.saveTask(n, null); Online.restart(n); } // from the first task
   location.href = location.pathname + '?cp=' + n + (restart ? '&skip=1' : '');
 }
 const goToMenu = () => { location.href = location.pathname; };
@@ -139,6 +140,8 @@ const goToMenu = () => { location.href = location.pathname; };
   const task = parseInt(params.get('task'), 10), saved = Progress.saves()[cp];
   level.startTask = clamp(task || (saved ? saved.task : 1), 1, level.taskDefs().length);
 
+  if (params.has('task')) Online.skipped(cp);
+
   function begin(skip) {
     Sound.init();
     // started with a controller: browsers keep sound off until the mouse or keyboard is used once
@@ -166,11 +169,13 @@ const goToMenu = () => { location.href = location.pathname; };
   };
   Object.assign(Menu.actions, {
     newGame() {
-      const go = () => {
+      Menu.startNew = () => {
+        Online.clear();
         try { ['completed', 'flags', 'tasks', 'last'].forEach((k) => localStorage.removeItem('distoria.' + k)); } catch (e) { /* storage unavailable */ }
         level.startTask = 1;
         begin(false);
       };
+      const go = () => { if (Online.on) Menu.open('player'); else Menu.startNew(); };
       if (Menu.save()) Menu.dialog({ title: 'Start a new game?', text: 'Your saved progress will be erased.', yes: 'Yes, start new', run: go });
       else go();
     },

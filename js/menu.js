@@ -79,7 +79,7 @@ const Menu = (() => {
 
   // ----- screens -----
   const SCREENS = {
-    main: () => LOGO + list([item('go:play', 'Play'), item('go:options', 'Options'), item('go:credits', 'Credits'), item('go:about', 'About'), item('exit', 'Exit')]),
+    main: () => LOGO + list([item('go:play', 'Play'), item('go:options', 'Options'), item('go:stats', 'Stats'), item('go:credits', 'Credits'), item('go:about', 'About'), item('exit', 'Exit')]),
     play: () => {
       const s = api.save();
       return LOGO + list([item('newGame', 'New game'), item('continue', 'Continue game', s ? s.text : 'No saved game yet', !s), item('back', 'Back')]);
@@ -94,6 +94,22 @@ const Menu = (() => {
     },
     credits: () => `<section class="doc">${head('Credits')}<div class="cr">${['Development team', 'Design', 'Programming', 'Art', 'Audio', 'Special thanks'].map((t) => `<div><h3>${t}</h3><p>To be added</p></div>`).join('')}</div><footer><button class="sb" data-act="back">Back</button></footer></section>`,
     about: () => `<section class="doc">${head('About')}<div class="ab"><div><h3>The game</h3><p>Description to be added</p></div><div><h3>Version</h3><p>To be added</p></div></div><footer><button class="sb" data-act="back">Back</button></footer></section>`,
+    // after New game, when the game is connected to the creator's Sheet
+    player: () => {
+      const p = Online.me || {};
+      return `<form class="doc">${head('Who is playing?')}
+        <label class="fld"><span>Name</span><input type="text" name="name" maxlength="24" autocomplete="nickname" value="${escapeHtml(p.name || '')}"></label>
+        <label class="fld"><span>Email <small>Optional</small></span><input type="email" name="email" maxlength="80" autocomplete="email" value="${escapeHtml(p.email || '')}"></label>
+        <label class="agree"><input type="checkbox" name="agree"><span>I agree that my name, email, results and feedback are saved, so the creator can improve the game. Other players can see my name, achievements and times, but never my email.</span></label>
+        <p class="err" role="alert"></p>
+        <footer><button class="sb main" data-act="savePlayer">Start game</button><button type="button" class="sb" data-act="back">Back</button></footer></form>`;
+    },
+    feedback: () => `<form class="doc">${head('How was it?')}
+      <div class="stars" role="group" aria-label="Rating">${[1, 2, 3, 4, 5].map((i) => `<button type="button" class="sb" data-act="rate:${i}" aria-pressed="false">${i}</button>`).join('')}<span>1 is bad, 5 is great</span></div>
+      <label class="fld"><span>What did you like, or not like?</span><textarea name="comment" maxlength="1500" rows="3"></textarea></label>
+      <label class="fld"><span>Did you find a bug? What happened?</span><textarea name="bug" maxlength="1500" rows="3"></textarea></label>
+      <footer><button class="sb main" data-act="sendFeedback">Send and continue</button><button type="button" class="sb" data-act="back">Skip</button></footer></form>`,
+    stats: () => `<section class="doc">${head('Stats')}<div id="stats-body" class="rows"><p>${Online.on ? 'Loading' : 'Player stats are not connected yet.'}</p></div><footer><button class="sb" data-act="back">Back</button></footer></section>`,
     pause: () => `<h2 class="mtitle">Game paused</h2>${list([item('resume', 'Resume'), item('go:options', 'Settings'), item('leave', 'Exit')])}`,
     ready: () => `<p class="over">Checkpoint ${data.n}</p><h2 class="mtitle">${data.title}</h2>${list([item('start', 'Start')])}`,
     end: () => `<h2 class="mtitle">${escapeHtml(data.title.replace(/^CHECKPOINT (\d) COMPLETE$/, 'Checkpoint $1 complete'))}</h2><p class="endtext">${escapeHtml(data.text)}</p><dl>${data.stats.map(([k, t]) => `<div><dt>${escapeHtml(k)}</dt><dd>${escapeHtml(t)}</dd></div>`).join('')}</dl>${list(data.buttons.map((b, i) => item('end:' + i, b.label)))}`,
@@ -102,9 +118,9 @@ const Menu = (() => {
   };
 
   const inDialog = () => !$('dialog').classList.contains('hidden');
-  const nav = () => [...(inDialog() ? $('dialog') : $('menu-stage')).querySelectorAll('button:not(:disabled), input')].filter((b) => b.offsetParent);
+  const nav = () => [...(inDialog() ? $('dialog') : $('menu-stage')).querySelectorAll('button:not(:disabled), input, textarea')].filter((b) => b.offsetParent);
   // the highlighted control (a class, because :focus disappears while the browser window is in the background)
-  function mark(el) { document.querySelectorAll('#menu .sel').forEach((b) => b.classList.remove('sel')); if (el && el.matches('button, input')) el.classList.add('sel'); }
+  function mark(el) { document.querySelectorAll('#menu .sel').forEach((b) => b.classList.remove('sel')); if (el && el.matches('button, input, textarea')) el.classList.add('sel'); }
   $('menu').addEventListener('focusin', (e) => mark(e.target));
   function focus(el) { if (el) { lastFocus = el; mark(el); el.focus({ preventScroll: true }); el.scrollIntoView({ block: 'nearest' }); } }
 
@@ -117,7 +133,18 @@ const Menu = (() => {
     if (fresh) { void st.offsetWidth; st.classList.add('in'); }
     $('menu').dataset.over = stack.includes('pause') || name === 'end' ? 'game' : name === 'ready' ? 'ready' : 'title';
     if (!fresh && st.querySelector('.rows')) st.querySelector('.rows').scrollTop = top;
-    focus((old && st.querySelector(`[data-${old[0]}="${old[1]}"]`)) || st.querySelector('.mi:not(.off)') || st.querySelector('.tab[aria-selected="true"]') || nav()[0]);
+    if (fresh && name === 'stats') loadStats();
+    focus((name === 'player' && fresh && st.querySelector('input')) || (old && st.querySelector(`[data-${old[0]}="${old[1]}"]`)) || st.querySelector('.mi:not(.off)') || st.querySelector('.tab[aria-selected="true"]') || nav()[0]);
+  }
+  async function loadStats() {
+    if (!Online.on) return;
+    let html = '<p>Stats could not be loaded. Check your internet and try again.</p>';
+    try {
+      const s = await Online.stats();
+      const time = (t) => (t ? `${t >= 3600 ? Math.floor(t / 3600) + 'h ' : ''}${Math.floor(t % 3600 / 60)}m ${t % 60}s` : '');
+      html = `<div class="sum"><div><b>${+s.players}</b>Players so far</div><div><b>${+s.finished}</b>Finished the game</div></div>${s.list.length ? `<table><thead><tr><th>Player</th><th>Checkpoints</th><th>Time</th><th>Achievements</th></tr></thead><tbody>${s.list.map((p) => `<tr><td>${escapeHtml(String(p.name))}</td><td>${+p.passed} / 5</td><td>${time(+p.time)}</td><td>${p.achievements.map((a) => escapeHtml(String(a))).join(', ')}</td></tr>`).join('')}</tbody></table>` : '<p>No players yet. Be the first!</p>'}`;
+    } catch (e) { /* message above */ }
+    if ($('stats-body')) $('stats-body').innerHTML = html;
   }
   function open(name, d) {
     if (d) data = d;
@@ -140,6 +167,7 @@ const Menu = (() => {
     if (inDialog()) { hideDialog(); focus(lastFocus && lastFocus.isConnected ? lastFocus : nav()[0]); return; }
     const top = stack[stack.length - 1];
     if (top === 'pause') { api.actions.resume(); return; }
+    if (top === 'feedback') { data.run(); return; }
     if (stack.length < 2 || top === 'bye') return;
     if (draft && Video.r) Video.r.toneMappingExposure = 1.25 * Settings.get('brightness') / 100; // undo the preview
     stack.pop(); draft = null;
@@ -162,6 +190,19 @@ const Menu = (() => {
     // a browser only lets a page close tabs that it opened itself
     exit: () => dialog({ title: 'Exit game?', text: 'Are you sure you want to exit Distoria: Quantum Shrink?', yes: 'Yes, exit', run: () => { window.close(); setTimeout(() => open('bye'), 150); } }),
     home: () => { stack = []; open('main'); },
+    savePlayer() {
+      const f = $('menu-stage').querySelector('form'), name = f.name.value.trim(), email = f.email.value.trim();
+      const wrong = !name ? ['name', 'Please type your name.'] : email && !f.email.checkValidity() ? ['email', 'This email does not look right. Fix it, or leave it empty.'] : !f.agree.checked ? ['agree', 'Please tick the box to agree.'] : null;
+      if (wrong) { f.querySelector('.err').textContent = wrong[1]; focus(f.elements[wrong[0]]); return; }
+      Online.join(name, email);
+      api.startNew();
+    },
+    rate(i) { data.rating = +i; $('menu-stage').querySelectorAll('.stars .sb').forEach((b, k) => b.setAttribute('aria-pressed', k < i)); },
+    sendFeedback() {
+      const f = $('menu-stage').querySelector('form'), d = { n: data.n, rating: data.rating || '', comment: f.comment.value.trim(), bug: f.bug.value.trim() };
+      if (d.rating || d.comment || d.bug) Online.feedback(d);
+      data.run();
+    },
     resetSound: () => { Settings.reset('sound'); draw(false); },
     resetVideo: () => { Settings.reset('video'); draft = null; Video.apply(); draw(false); },
     resetControls: () => { Settings.set('sens', 100); Settings.resetKeys(); draw(false); },
@@ -196,8 +237,10 @@ const Menu = (() => {
       else api.actions[a](...x);
     }
   });
+  $('menu').addEventListener('submit', (e) => e.preventDefault());
   $('menu').addEventListener('input', (e) => {
     const r = e.target, k = r.dataset.key;
+    if (!k) return;
     r.style.setProperty('--v', (r.value - r.min) / (r.max - r.min) * 100 + '%');
     r.nextElementSibling.textContent = r.value + '%';
     change(k, +r.value);
@@ -237,6 +280,8 @@ const Menu = (() => {
       return;
     }
     const d = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' }[e.code];
+    const typing = e.target.matches && e.target.matches('input[type=text], input[type=email], textarea');
+    if (d && typing && (e.target.tagName === 'TEXTAREA' || d === 'left' || d === 'right')) return; // moves the text cursor
     if (d) { e.preventDefault(); move(d); } else if (e.code === 'Escape' && performance.now() - opened > 300) { e.stopImmediatePropagation(); back(); }
     else if (e.code === 'F2' && stack[stack.length - 1] === 'main') open('select');
   }, true);

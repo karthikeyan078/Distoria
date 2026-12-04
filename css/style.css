@@ -213,3 +213,19 @@ body.pad { cursor: none; }
 }
 @media (max-width: 640px) { .row { grid-template-columns: 1fr; gap: 4px; padding: 8px 0; } .tab { padding: 0 12px; } }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+
+/* ---------- player form, feedback, stats ---------- */
+#menu-stage.s-player, #menu-stage.s-feedback, #menu-stage.s-stats { width: min(820px, 100%); max-height: 100%; justify-content: center; }
+#menu-stage.s-player { width: min(560px, 100%); }
+form.doc { overflow-y: auto; }
+.fld { display: block; margin-bottom: 16px; } .fld span { display: block; margin-bottom: 6px; font-weight: 500; } .fld small { font-weight: 400; color: var(--muted); margin-left: 6px; }
+.fld input, .fld textarea { display: block; width: 100%; padding: 11px 14px; font: 16px/1.4 var(--body); color: var(--text); background: rgba(150, 196, 255, 0.1); border: 1px solid #5b7299; border-radius: 8px; outline: 0; resize: none; }
+.fld .sel { border-color: var(--cyan); background: rgba(67, 220, 255, 0.14); }
+.agree { display: flex; gap: 12px; font-size: 14px; color: var(--sky); cursor: pointer; } .agree input { flex: none; width: 22px; height: 22px; margin: 0; accent-color: var(--cyan); } .agree .sel { outline: 2px solid var(--cyan); outline-offset: 3px; border-radius: 4px; }
+.err { min-height: 22px; margin: 10px 0 0; color: var(--amber); }
+.stars { display: flex; align-items: center; gap: 8px; margin-bottom: 20px; } .stars .sb { width: 52px; padding: 0; } .stars span { margin-left: 8px; font-size: 14px; color: var(--muted); }
+.stars [aria-pressed="true"] { border-color: var(--cyan); color: var(--cyan); background: rgba(67, 220, 255, 0.2); } .stars .sel[aria-pressed="true"] { background: var(--cyan); color: var(--navy); }
+.sum { display: flex; gap: 48px; padding: 6px 0 18px; color: var(--muted); } .sum b { display: block; font: 700 52px/1 var(--head); color: var(--text); }
+#stats-body table { width: 100%; border-collapse: collapse; text-align: left; } #stats-body th { position: sticky; top: -8px; padding: 8px 14px 8px 0; font-weight: 500; font-size: 14px; color: var(--muted); background: var(--navy); }
+#stats-body td { padding: 10px 14px 10px 0; border-top: 1px solid var(--edge); vertical-align: top; } #stats-body td:nth-child(2), #stats-body td:nth-child(3) { font: 500 14px/1.6 var(--mono); white-space: nowrap; } #stats-body td:last-child { font-size: 14px; color: var(--sky); }
+@media (min-width: 1600px) and (min-height: 860px) { #menu-stage.s-stats, #menu-stage.s-feedback { width: 1000px; } #menu-stage.s-player { width: 680px; } }

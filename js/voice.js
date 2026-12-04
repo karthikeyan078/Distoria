@@ -105,6 +105,6 @@ const Voice = (() => {
       if (api.onToggle) api.onToggle(on);
     },
   };
-  addEventListener('keydown', (e) => { if (e.code === 'KeyV' && !e.repeat) api.toggle(); });
+  addEventListener('keydown', (e) => { if (e.code === 'KeyV' && !e.repeat && !Menu.isOpen) api.toggle(); });
   return api;
 })();

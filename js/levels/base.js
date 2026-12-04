@@ -447,7 +447,10 @@ class BaseLevel {
     this.player.act('celebrate', 99);
     if (document.exitPointerLock) document.exitPointerLock();
     Sound.setVacuum(0);
-    this.ui.showEnd(title || `CHECKPOINT ${this.n} COMPLETE`, text || '', this.stats(), this.endButtons(this.n < 5));
+    Online.finish(this);
+    const buttons = this.endButtons(this.n < 5);
+    if (Online.on && Online.me) buttons.forEach((b) => { const run = b.onClick; b.onClick = () => Menu.open('feedback', { n: this.n, run }); }); // asked before moving on
+    this.ui.showEnd(title || `CHECKPOINT ${this.n} COMPLETE`, text || '', this.stats(), buttons);
   }
 
   fail() {
@@ -515,6 +518,7 @@ class BaseLevel {
       return;
     }
     if (this.mode !== 'play') { this.screen.update(dt); W.update(dt); this.fx.update(dt); return; }
+    Online.tick(this);
 
     if (this.cfg.time && !this.timerPaused) this.time -= dt;
     if (this.cfg.time && this.time <= 0) { this.time = 0; this.fail(); return; }
