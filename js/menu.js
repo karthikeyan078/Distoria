@@ -53,6 +53,7 @@ const Menu = (() => {
       ${slider('master', 'Master volume')}${slider('music', 'Music volume')}${slider('sfx', 'Sound effects volume')}${slider('voiceVol', 'Voice volume')}
       ${toggle('mute', 'Mute all sound')}
       <h3>Voice and story</h3>
+      ${pick('lang', 'Language', [['en', 'English'], ['ta', 'தமிழ்']])}
       ${toggle('voice', 'Voices', 'Story, characters and instructions')}${toggle('speakSteps', 'Read instructions aloud')}${toggle('intro', 'Opening film')}${toggle('brief', 'Task cutscenes')}`,
     '<button class="sb" data-act="resetSound">Reset to default</button>'],
     video: () => [`
@@ -79,7 +80,7 @@ const Menu = (() => {
 
   // ----- screens -----
   const SCREENS = {
-    main: () => LOGO + list([item('go:play', 'Play'), item('go:options', 'Options'), item('go:stats', 'Stats'), item('go:credits', 'Credits'), item('go:about', 'About'), item('exit', 'Exit')]),
+    main: () => LOGO + list([item('go:play', 'Play'), item('go:options', 'Options'), item('go:stats', 'Stats'), item('go:credits', 'Credits'), item('go:about', 'About'), item('lang', Lang.on ? 'English' : 'தமிழ்'), item('exit', 'Exit')]),
     play: () => {
       const s = api.save();
       return LOGO + list([item('newGame', 'New game'), item('continue', 'Continue game', s ? s.text : 'No saved game yet', !s), item('back', 'Back')]);
@@ -190,6 +191,7 @@ const Menu = (() => {
     // a browser only lets a page close tabs that it opened itself
     exit: () => dialog({ title: 'Exit game?', text: 'Are you sure you want to exit Distoria: Quantum Shrink?', yes: 'Yes, exit', run: () => { window.close(); setTimeout(() => open('bye'), 150); } }),
     home: () => { stack = []; open('main'); },
+    lang: () => { Settings.set('lang', Lang.on ? 'en' : 'ta'); draw(false); },
     savePlayer() {
       const f = $('menu-stage').querySelector('form'), name = f.name.value.trim(), email = f.email.value.trim();
       const wrong = !name ? ['name', 'Please type your name.'] : email && !f.email.checkValidity() ? ['email', 'This email does not look right. Fix it, or leave it empty.'] : !f.agree.checked ? ['agree', 'Please tick the box to agree.'] : null;

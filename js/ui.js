@@ -151,14 +151,15 @@ class UI {
     this.el.voxWho.textContent = who === 'PETER' ? 'Peter' : who === 'LIYAN' ? 'Liyan' : who === 'GUIDE' ? 'Instruction' : who === 'STORY' ? 'Story' : 'VOX, office assistant';
     if (this.onVox) this.onVox(who === 'VOX');
     Voice.speak(text, who, () => this.nextVox()); // moves on only when the line has been heard (or read)
+    const shown = Lang.letters(Lang.say(text));
     let i = 0;
     this.el.voxText.textContent = '';
     clearInterval(this.voxInt);
     this.voxInt = setInterval(() => {
       i += 2;
-      this.el.voxText.textContent = text.slice(0, i);
+      this.el.voxText.textContent = shown.slice(0, i).join('');
       if (i % 6 === 0 && !Voice.audible) Sound.voice();
-      if (i >= text.length) clearInterval(this.voxInt);
+      if (i >= shown.length) clearInterval(this.voxInt);
     }, 28);
   }
 

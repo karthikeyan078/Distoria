@@ -4,7 +4,7 @@ const Settings = (() => {
     sound: { master: 80, music: 70, sfx: 80, voiceVol: 100, mute: false },
     video: { res: 100, display: 'window', quality: 'high', texture: 'high', shadow: 'high', aa: 'on', brightness: 100 },
     controls: { sens: 100, keys: {} },
-    help: { speakSteps: true, card: true, brief: true, intro: true, marker: false },
+    help: { speakSteps: true, card: true, brief: true, intro: true, marker: false, lang: 'en' },
   };
   // action -> the key the game's code uses. A rebound key is translated to it (see Input in main.js).
   const KEYS = { forward: 'KeyW', back: 'KeyS', left: 'KeyA', right: 'KeyD', jump: 'Space', sprint: 'ShiftLeft', interact: 'KeyE', inventory: 'Tab', scan: 'KeyQ', snap: 'KeyF', lock: 'KeyR', hint: 'KeyH', pause: 'Escape' };
@@ -23,6 +23,7 @@ const Settings = (() => {
     try { localStorage.setItem('distoria.settings', JSON.stringify(v)); } catch (e) { /* storage unavailable */ }
     if (k in DEFAULTS.sound) applySound();
     if (k === 'keys') buildMap();
+    if (k === 'lang') Lang.apply();
     if (api.onChange) api.onChange(k);
   }
   function reset(group) { const d = fresh(); for (const k in DEFAULTS[group]) set(k, d[k]); }

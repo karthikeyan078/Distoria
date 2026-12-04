@@ -53,6 +53,7 @@ vm.runInContext(read('js/gamepad.js').replace('active = false, index', 'active =
 for (const l of [...lines.values()]) { const t = P.Pad.text(l.text); if (t !== l.text && l.role !== 'STORY') add(l.role, t); }
 
 const id = (k) => { let h = 0x811c9dc5; for (let i = 0; i < k.length; i++) h = Math.imul(h ^ k.charCodeAt(i), 0x01000193) >>> 0; return h.toString(16).padStart(8, '0'); };
+fs.writeFileSync(path.join(root, 'tools/voice/lines.json'), '[\n' + [...lines].map(([k, l]) => JSON.stringify([id(k), l.role, l.text])).join(',\n') + '\n]\n'); // for tamil.mjs
 if (listOnly) { for (const [k, l] of lines) console.log(`${id(k)}.mp3  ${l.film ? '[film] ' : ''}${l.role}: ${l.text}`); console.log(lines.size, 'lines'); process.exit(0); }
 
 // ----- record -----

@@ -229,3 +229,9 @@ form.doc { overflow-y: auto; }
 #stats-body table { width: 100%; border-collapse: collapse; text-align: left; } #stats-body th { position: sticky; top: -8px; padding: 8px 14px 8px 0; font-weight: 500; font-size: 14px; color: var(--muted); background: var(--navy); }
 #stats-body td { padding: 10px 14px 10px 0; border-top: 1px solid var(--edge); vertical-align: top; } #stats-body td:nth-child(2), #stats-body td:nth-child(3) { font: 500 14px/1.6 var(--mono); white-space: nowrap; } #stats-body td:last-child { font-size: 14px; color: var(--sky); }
 @media (min-width: 1600px) and (min-height: 860px) { #menu-stage.s-stats, #menu-stage.s-feedback { width: 1000px; } #menu-stage.s-player { width: 680px; } }
+
+/* Tamil: its own font, and no spaced-out letters */
+body.ta { --head: Rajdhani, "Anek Tamil", "Nirmala UI", sans-serif; --body: Inter, "Anek Tamil", "Nirmala UI", sans-serif; --mono: "Roboto Mono", "Anek Tamil", "Nirmala UI", monospace; }
+body.ta :is(.mi b, .mtitle, .mhead, .tab, .rows h3, .sb, .dlg h2, #cp-title, .vox-head, .cp-head, #choice *, #journal h2, .cr h3, .ab h3) { letter-spacing: 0; line-height: 1.3; }
+body.ta .note-body { font-size: 22px; line-height: 1.4; font-family: Caveat, "Anek Tamil", "Nirmala UI", cursive; }
+body.ta .mi b { font-size: 21px; } body.ta .tg em { width: auto; }

@@ -32,7 +32,7 @@ const Pad = (() => {
     active = on;
     document.body.classList.toggle('pad', on);
     if (!on && item) { item.classList.remove('pad-sel'); item = null; }
-    const swap = (el, html) => { if (!keep.has(el)) keep.set(el, el.innerHTML); el.innerHTML = on ? html(keep.get(el)) : keep.get(el); };
+    const swap = (el, html) => { if (!keep.has(el)) keep.set(el, Lang.english(el)); el.innerHTML = on ? html(keep.get(el)) : keep.get(el); };
     document.querySelectorAll('#skip, #note-overlay .note-hint, #journal .note-hint').forEach((el) => swap(el, text));
     if (api.onChange) api.onChange();
   }

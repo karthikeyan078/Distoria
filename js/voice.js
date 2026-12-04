@@ -3,13 +3,14 @@
 // If no voice is available or it is switched off (V), lines still stay up long enough to be read.
 const Voice = (() => {
   const S = window.speechSynthesis;
-  let volume = 1, on = true, job = null, paused = false, voices = [];
+  let volume = 1, on = true, job = null, paused = false, voices = [], tamil = [];
   try { on = localStorage.getItem('distoria.voice') !== 'off'; } catch (e) { /* storage unavailable */ }
 
   function load() {
     const en = S.getVoices().filter((v) => /^en/i.test(v.lang));
     const local = en.filter((v) => v.localService); // prefer voices that run on this computer
     voices = local.length ? local : en;
+    tamil = S.getVoices().filter((v) => /^ta/i.test(v.lang) && /natural|google/i.test(v.name)); // only voices that sound like a person
   }
   if (S) {
     load();
@@ -25,7 +26,15 @@ const Voice = (() => {
     STORY: [/david|george|daniel|mark/i, 0.95],
     VOX: [/zira|hazel|aria|jenny|susan|samantha/i, 1.05],
   };
-  const readTime = (text) => 1.8 + text.length * 0.065; // seconds, at an easy reading pace
+  // the same for Tamil (Microsoft Edge has these; their names are in Tamil script on some computers)
+  const ROLES_TA = {
+    PETER: [/valluvar|வள்ளுவர்/i, 0.85],
+    LIYAN: [/anbu|அன்பு/i, 1],
+    STORY: [/valluvar|வள்ளுவர்/i, 1],
+    VOX: [/pallavi|பல்லவி/i, 1],
+  };
+  const LEVEL_TA = { PETER: 1, LIYAN: 0.76, STORY: 0.62, VOX: 0.8 }; // makes the Tamil recordings equally loud
+  const readTime = (text) => 1.8 + Lang.say(text).length * 0.065; // seconds, at an easy reading pace
 
   function stop() {
     job = null;
@@ -35,12 +44,15 @@ const Voice = (() => {
 
   // ----- recorded lines -----
   let clip = null;
-  const ready = new Map(), files = window.VOICE_LINES || new Set();
+  const ready = new Map(), files = window.VOICE_LINES || new Set(), filesTa = window.VOICE_LINES_TA || new Set();
   function fileFor(text, who) {
     const role = ROLES[who] ? who : 'VOX', s = role + '|' + text;
     let h = 0x811c9dc5;
     for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 0x01000193) >>> 0;
     const id = h.toString(16).padStart(8, '0');
+    // Tamil: the Tamil recording, else a natural Tamil voice of the browser, else the English recording with Tamil text
+    if (Lang.on && filesTa.has(id)) return `assets/voice/ta/${id}.mp3`;
+    if (Lang.on && tamil.length) return null;
     return files.has(id) ? `assets/voice/${id}.mp3` : null;
   }
   // loads lines ahead of time, one after another
@@ -62,7 +74,8 @@ const Voice = (() => {
     j.left = readTime(text) * 2 + 6;
     const start = (src, last) => {
       const a = clip = new Audio(src);
-      a.volume = volume;
+      a.level = file.includes('/ta/') ? LEVEL_TA[who] || LEVEL_TA.VOX : 1;
+      a.volume = volume * a.level;
       const fail = () => { if (job !== j || clip !== a) return; clip = null; if (last) synth(text, who, j); else start(file, true); };
       a.onended = () => { if (job === j) j.left = 0.35; };
       a.onerror = fail;
@@ -72,10 +85,11 @@ const Voice = (() => {
   }
 
   function synth(text, who, j) {
-    if (!S || !voices.length) { j.left = readTime(text); return; }
-    const [names, pitch] = ROLES[who] || ROLES.VOX;
-    const u = new SpeechSynthesisUtterance(text.replace(/[▲▼✓·]/g, ' ').replace(/…/g, '... '));
-    u.voice = voices.find((v) => names.test(v.name)) || voices[0];
+    const list = Lang.on ? tamil : voices;
+    if (!S || !list.length) { j.left = readTime(text); return; }
+    const roles = Lang.on ? ROLES_TA : ROLES, [names, pitch] = roles[who] || roles.VOX;
+    const u = new SpeechSynthesisUtterance(Lang.say(text).replace(/[▲▼✓·]/g, ' ').replace(/…/g, '... '));
+    u.voice = list.find((v) => names.test(v.name)) || list[0];
     u.lang = u.voice.lang;
     u.pitch = pitch; u.rate = 0.95; u.volume = volume;
     u.onend = () => { if (job === j) j.left = 0.7; };
@@ -93,7 +107,7 @@ const Voice = (() => {
 
   const api = {
     speak, stop, preload,
-    setVolume(x) { volume = x; if (clip) clip.volume = x; }, readTime, onToggle: null,
+    setVolume(x) { volume = x; if (clip) clip.volume = x * clip.level; }, readTime, onToggle: null,
     get on() { return on; },
     get busy() { return !!job; },
     get audible() { return on && (voices.length > 0 || files.size > 0); },
