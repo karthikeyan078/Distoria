@@ -149,8 +149,10 @@ class Checkpoint2 extends BaseLevel {
   trapCat() {
     const cat = this.cat;
     cat.state = 'trapped';
-    cat.pos.set(0, DESK_Y, -12); cat.heading = 0;
-    this.trap = new ElectricField(this.scene, this.fx, { center: new V3(0, DESK_Y, -12), radius: 9, height: 26, rate: 16, color: 0xff2a4a });
+    // an open part of the desk, with the cage big enough for the whole cat
+    const at = new V3(-12, DESK_Y, 30); // the open strip along the front of the desk, where she patrols
+    cat.pos.copy(at); cat.heading = Math.PI / 2; cat.lastPos = null;
+    this.trap = new ElectricField(this.scene, this.fx, { center: at, radius: 26, height: 40, rate: 16, color: 0xff2a4a });
     this.hazards.push(this.trap);
     this.trapCharge = 2.5;
     this.trapIt = this.grip.add(this.trap.mesh, { name: 'Arc cage around Qubit', energy: true, collide: false, onSiphon: (amt) => this.drainTrap(amt) });

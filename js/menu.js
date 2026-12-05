@@ -83,7 +83,7 @@ const Menu = (() => {
 
   // ----- screens -----
   const SCREENS = {
-    main: () => LOGO + list([item('go:play', 'Play'), item('go:options', 'Options'), item('go:stats', 'Stats'), item('go:credits', 'Credits'), item('go:about', 'About'), item('lang', Lang.on ? 'English' : 'தமிழ்'), item('exit', 'Exit')]),
+    main: () => LOGO + list([item('go:play', 'Play'), item('go:options', 'Options'), item('go:stats', 'Stats'), item('go:credits', 'Credits'), item('go:about', 'About'), item('exit', 'Exit')]),
     play: () => {
       const s = api.save();
       return LOGO + list([item('newGame', 'New game'), item('continue', 'Continue game', s ? s.text : 'No saved game yet', !s), item('back', 'Back')]);
@@ -122,7 +122,8 @@ const Menu = (() => {
   };
 
   const inDialog = () => !$('dialog').classList.contains('hidden');
-  const nav = () => [...(inDialog() ? $('dialog') : $('menu-stage')).querySelectorAll('button:not(:disabled), input, textarea')].filter((b) => b.offsetParent);
+  // everything the arrow keys / controller can reach; the language switch (top right) too, except in a dialog
+  const nav = () => [...(inDialog() ? $('dialog') : $('menu-stage')).querySelectorAll('button:not(:disabled), input, textarea'), ...(inDialog() ? [] : [$('lang-switch')])].filter((b) => b.offsetParent);
   // the highlighted control (a class, because :focus disappears while the browser window is in the background)
   function mark(el) { document.querySelectorAll('#menu .sel').forEach((b) => b.classList.remove('sel')); if (el && el.matches('button, input, textarea')) el.classList.add('sel'); }
   $('menu').addEventListener('focusin', (e) => mark(e.target));
@@ -134,6 +135,7 @@ const Menu = (() => {
     const top = (st.querySelector('.rows') || {}).scrollTop;
     st.innerHTML = SCREENS[name]();
     st.className = 's-' + name;
+    $('lang-switch').setAttribute('aria-checked', String(Lang.on)); // on = Tamil
     if (fresh) { void st.offsetWidth; st.classList.add('in'); }
     $('menu').dataset.over = stack.includes('pause') || name === 'end' ? 'game' : name === 'ready' ? 'ready' : 'title';
     if (!fresh && st.querySelector('.rows')) st.querySelector('.rows').scrollTop = top;
@@ -194,7 +196,7 @@ const Menu = (() => {
     // a browser only lets a page close tabs that it opened itself
     exit: () => dialog({ title: 'Exit game?', text: 'Are you sure you want to exit Distoria: Quantum Shrink?', yes: 'Yes, exit', run: () => { window.close(); setTimeout(() => open('bye'), 150); } }),
     home: () => { stack = []; open('main'); },
-    lang: () => { Settings.set('lang', Lang.on ? 'en' : 'ta'); draw(false); },
+    lang: () => { const sw = document.activeElement === $('lang-switch'); Settings.set('lang', Lang.on ? 'en' : 'ta'); draw(false); if (sw) focus($('lang-switch')); },
     savePlayer() {
       const f = $('menu-stage').querySelector('form'), name = f.name.value.trim(), email = f.email.value.trim();
       const wrong = !name ? ['name', 'Please type your name.'] : email && !f.email.checkValidity() ? ['email', 'This email does not look right. Fix it, or leave it empty.'] : !f.agree.checked ? ['agree', 'Please tick the box to agree.'] : null;

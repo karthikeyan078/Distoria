@@ -253,7 +253,25 @@ class LiyanAnimator {
       this.actions.climb_up.time = ((s.climbPhase % d) + d) % d;
     }
     this.mixer.update(dt);
+    this.applyCarry(dt, s);
     this.applyGrip(dt, s);
+  }
+
+  // Carrying: both arms reach straight up and hold the item over his head (the carry clips only bend the arms in front).
+  applyCarry(dt, s) {
+    this.carryW = clamp((this.carryW || 0) + (s.carrying && !s.gripAim && s.state !== 'climb' ? dt * 6 : -dt * 6), 0, 1);
+    if (this.carryW <= 0.001 || !this.root.parent) return;
+    const body = this.root.parent, b = this.bone;
+    body.updateMatrixWorld(true);
+    for (const [arm, fore, hand, x] of [[b.lArm, b.lFore, b.lHand, 0.16], [b.rArm, b.rFore, b.rHand, -0.16]]) {
+      if (!arm) continue;
+      const target = body.localToWorld(new V3(x, 2.3, 0.04)), sp = arm.getWorldPosition(new V3());
+      const want = new THREE.Quaternion().setFromUnitVectors(new V3(0, 1, 0), target.sub(sp).normalize());
+      arm.quaternion.slerp(arm.parent.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(want), this.carryW);
+      if (fore) fore.quaternion.slerp(new THREE.Quaternion(), this.carryW * 0.9);
+      if (hand) hand.quaternion.slerp(new THREE.Quaternion(), this.carryW * 0.7);
+      arm.updateMatrixWorld(true);
+    }
   }
 
   // Phase Grip pose layered on top of the clip: arm(s) reach toward the target, the body leans.

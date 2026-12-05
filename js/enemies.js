@@ -260,30 +260,50 @@ class Cat {
     this.group.children.forEach((o) => { o.visible = false; });
     this.group.add(m);
     this.group.updateMatrixWorld(true);
-    const mixer = new THREE.AnimationMixer(m), walk = mixer.clipAction(clip);
+    const mixer = new THREE.AnimationMixer(m), stand = mixer.clipAction(this.standClip(m, clip)), walk = mixer.clipAction(clip);
     walk.play();
     const bone = (n) => m.getObjectByName(n);
+    stand.play(); stand.setEffectiveWeight(0);
     const eyes = m.getObjectByName('0002_pet_s_4cat_Black_1');
     if (eyes) {
       eyes.material = eyes.material.clone();
       eyes.material.emissiveMap = eyes.material.map;
       this.eyeMat = eyes.material; // the code below colours it: green when calm, red when she has seen you
     }
-    this.model = { mixer, walk, head: bone('cat_bip-Head'), neck: bone('cat_bip-Neck'), tail: ['cat_bip-Tail', 'cat_bip-Tail1', 'cat_bip-Tail2', 'cat_bip-Tail3'].map(bone).filter(Boolean), spine: bone('cat_bip-Spine1') };
+    this.model = { mixer, walk, stand, head: bone('cat_bip-Head'), neck: bone('cat_bip-Neck'), tail: ['cat_bip-Tail', 'cat_bip-Tail1', 'cat_bip-Tail2', 'cat_bip-Tail3'].map(bone).filter(Boolean), spine: bone('cat_bip-Spine1') };
+  }
+
+  // The standing pose: the model's own rest pose, with all four legs straight under her (any frame of the walk has
+  // a leg reaching forward or a paw in the air). Must run before the mixer first moves the bones.
+  standClip(m, clip) {
+    const tracks = clip.tracks.map((tr) => {
+      const [node, prop] = tr.name.split('.'), o = m.getObjectByName(node);
+      return new tr.constructor(tr.name, [0], o ? o[prop].toArray() : Array.from(tr.values.slice(0, tr.getValueSize())));
+    });
+    return new THREE.AnimationClip('stand', 1, tracks);
   }
 
   // speed: how fast she is moving (0 = standing)
   animateModel(dt, speed) {
     const M = this.model, now = performance.now() * 0.001, up = new V3(0, 1, 0);
-    // walk cycle at the speed she moves; standing, it eases to a stop with the legs under her
-    const want = speed > 0.5 ? clamp(speed / 9, 0.6, 2.6) : 0;
-    M.walk.timeScale += (want - M.walk.timeScale) * Math.min(1, dt * 6);
+    // walk cycle at the speed she really moves (her paws travel STRIDE units a second at normal speed, so they never slide).
+    // When she stops, she blends into the standing pose with all four paws down.
+    const STRIDE = 37;
+    if (speed > 0.5) M.walk.timeScale = M.walk.timeScale + (Math.max(0.15, speed / STRIDE) - M.walk.timeScale) * Math.min(1, dt * 6);
+    M.walkW = clamp((M.walkW ?? 1) + (speed > 0.5 ? dt : -dt) * 4, 0, 1);
+    M.walk.setEffectiveWeight(M.walkW);
+    M.stand.setEffectiveWeight(1 - M.walkW);
+    // Undo last frame's extra turns (breathing, tail, head) first: while she stands still the pose doesn't change,
+    // so the mixer doesn't rewrite these bones, and the turns would pile up frame after frame.
+    if (M.saved) M.saved.forEach(([b, q]) => b.quaternion.copy(q));
     M.mixer.update(dt);
-    Models.turnBone(M.head, up, this.head.rotation.y * 0.8);         // looking around (same angle as the code-built head)
-    Models.turnBone(M.neck, up, this.head.rotation.y * 0.3);
-    const fast = this.state === 'alert' || this.state === 'investigate' ? 7 : 2.2;
+    M.saved = [M.head, M.neck, M.spine, ...M.tail].filter(Boolean).map((b) => [b, b.quaternion.clone()]);
+    this.headYaw = (this.headYaw || 0) + (this.head.rotation.y - (this.headYaw || 0)) * Math.min(1, dt * 3); // the head eases after, never snaps
+    Models.turnBone(M.head, up, clamp(this.headYaw / 0.55, -1, 1) * THREE.MathUtils.degToRad(1)); // looking around: a 1 degree tilt at most
+    const fast = this.state === 'trapped' ? 10 : this.state === 'alert' || this.state === 'investigate' ? 7 : 2.2;
     M.tail.forEach((b, i) => Models.turnBone(b, up, Math.sin(now * fast + i * 0.7) * (0.18 + i * 0.05)));
     if (!speed) Models.turnBone(M.spine, new V3(1, 0, 0).applyAxisAngle(up, this.heading), Math.sin(now * 2.4) * 0.015); // breathing
+    if (this.state === 'trapped') Models.turnBone(M.spine, new V3(1, 0, 0).applyAxisAngle(up, this.heading), Math.sin(now * 43) * 0.012); // trembling
     if (this.state === 'pounce') Models.turnBone(M.spine, new V3(1, 0, 0).applyAxisAngle(up, this.heading), -0.25 * Math.sin(Math.min(1, this.pt) * Math.PI)); // stretch out mid-leap
   }
 
@@ -338,29 +358,29 @@ class Cat {
         if (this.detect > 0.3) { this.state = 'alert'; Sound.meow(); }
         else if (this.pause > 0) {
           this.pause -= dt; this.lookT += dt;
-          this.head.rotation.y = Math.sin(this.lookT * 1.5) * 0.7;
+          this.head.rotation.y = Math.sin(this.lookT * 0.7) * 0.55;
         } else {
           const t = this.path[this.wp];
           const dx = t.x - this.pos.x, dz = t.z - this.pos.z, d = Math.hypot(dx, dz);
-          this.heading = lerpAngle(this.heading, Math.atan2(dx, dz), 1 - Math.exp(-5 * dt));
+          this.heading = lerpAngle(this.heading, Math.atan2(dx, dz), 1 - Math.exp(-2.5 * dt));
           if (d < 1) { this.wp = (this.wp + 1) % this.path.length; this.pause = 1.6; this.lookT = 0; }
           else { const s = Math.min(d, this.speed * dt); this.pos.x += dx / d * s; this.pos.z += dz / d * s; moving = true; }
-          this.head.rotation.y *= 0.9;
+          this.head.rotation.y *= Math.exp(-2 * dt);
         }
       } else if (this.state === 'investigate') {
         const dx = this.invPos.x - this.pos.x, dz = this.invPos.z - this.pos.z, d = Math.hypot(dx, dz);
-        this.heading = lerpAngle(this.heading, Math.atan2(dx, dz), 1 - Math.exp(-6 * dt));
+        this.heading = lerpAngle(this.heading, Math.atan2(dx, dz), 1 - Math.exp(-3 * dt));
         if (d > 14) { const st = Math.min(d - 14, 16 * dt); this.pos.x += dx / d * st; this.pos.z += dz / d * st; moving = true; }
-        else { this.invT += dt; this.head.rotation.y = Math.sin(this.invT * 4) * 0.4; if (this.invT > 2.8) { this.state = 'patrol'; this.pause = 0.5; } }
+        else { this.invT += dt; this.head.rotation.y = Math.sin(this.invT * 1.6) * 0.35; if (this.invT > 2.8) { this.state = 'patrol'; this.pause = 0.5; } }
         if (this.detect > 0.5) this.state = 'alert';
       } else if (this.state === 'trapped') {
-        this.head.rotation.y = Math.sin(performance.now() * 0.006) * 0.6;
+        this.head.rotation.y = Math.sin(performance.now() * 0.0022) * 0.5;
         this.detect = 0;
       } else if (this.state === 'friendly') {
         this.detect = 0;
       } else if (this.state === 'alert') {
         this.heading = lerpAngle(this.heading, Math.atan2(player.pos.x - this.pos.x, player.pos.z - this.pos.z), 1 - Math.exp(-3 * dt));
-        this.head.rotation.y *= 0.85;
+        this.head.rotation.y *= Math.exp(-3 * dt);
         if (this.detect >= 1) {
           this.state = 'pounce'; this.pt = 0; this.from = this.pos.clone();
           this.to = new V3(player.pos.x - Math.sin(this.heading) * 12, this.y, player.pos.z - Math.cos(this.heading) * 12);

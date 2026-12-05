@@ -29,6 +29,15 @@ kbd { display: inline-block; font: 500 0.86em/1 var(--mono); color: var(--navy);
 #menu[data-over="title"] { background: linear-gradient(90deg, rgba(7, 12, 28, 0.82), rgba(7, 12, 28, 0.35) 46%, transparent 70%); }
 #menu[data-over="game"] { background: rgba(6, 10, 24, 0.58); }
 #menu[data-over="ready"] { background: rgba(6, 10, 24, 0.5); }
+/* language switch, top right of every menu: EN | தமிழ், the knob slides to the chosen one */
+#lang-switch { position: absolute; top: clamp(16px, 3.4vh, 34px); right: clamp(16px, 3vw, 44px); z-index: 2; display: grid; grid-template-columns: 1fr 1fr; align-items: center; width: 168px; height: 44px; padding: 4px; border: 1px solid rgba(67, 220, 255, 0.35); border-radius: 999px; background: var(--glass); backdrop-filter: blur(10px); color: var(--muted); cursor: pointer; transition: border-color 0.2s, box-shadow 0.2s; }
+#lang-switch span { position: relative; z-index: 1; font: 600 16px/1 var(--head); letter-spacing: 0.08em; text-align: center; transition: color 0.25s; }
+#lang-switch span[lang="ta"] { font: 600 15px/1 "Noto Sans Tamil", "Nirmala UI", sans-serif; letter-spacing: 0; }
+#lang-switch i { position: absolute; top: 4px; bottom: 4px; left: 4px; width: calc(50% - 4px); border-radius: 999px; background: var(--cyan); box-shadow: 0 4px 18px rgba(67, 220, 255, 0.35); transition: transform 0.28s cubic-bezier(0.3, 0.7, 0.2, 1); }
+#lang-switch[aria-checked="true"] i { transform: translateX(100%); }
+#lang-switch[aria-checked="false"] span:first-child, #lang-switch[aria-checked="true"] span:nth-child(2) { color: var(--navy); }
+#lang-switch:hover, #lang-switch.sel { border-color: var(--cyan); box-shadow: 0 0 0 3px rgba(67, 220, 255, 0.25); outline: none; }
+#menu[data-over="ready"] #lang-switch { display: none; }
 #menu-stage { display: flex; flex-direction: column; max-height: 100%; width: min(340px, 100%); }
 #menu-stage.s-options, #menu-stage.s-credits, #menu-stage.s-about, #menu-stage.s-select { width: min(820px, 100%); height: 100%; justify-content: center; }
 #menu-stage.s-end { width: min(520px, 100%); overflow-y: auto; }
