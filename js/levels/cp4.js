@@ -271,6 +271,7 @@ class Checkpoint4 extends BaseLevel {
     this.rocket.position.copy(fl.pos);
     this.rocket.lookAt(fl.pos.clone().add(fl.vel));
     this.player.pos.copy(fl.pos).add(new V3(0, 0.2, 0));
+    this.player.riding = true;
     this.player.facing = Math.atan2(fl.vel.x, fl.vel.z);
     this.player.animate(dt);
     const n = fl.vel.clone().normalize();
@@ -290,6 +291,7 @@ class Checkpoint4 extends BaseLevel {
     // a miss gives the mass back, so a retry is always possible
     if (!hit) this.grip.units = this.flight.units;
     this.flight = null;
+    this.player.riding = false;
     this.controlOverride = null;
     this.camCtl.initialised = false;
     const land = hit ? new V3(116, 0, 58) : new V3(64, DESK_Y, 30);
@@ -358,6 +360,7 @@ class Checkpoint4 extends BaseLevel {
     if (!this.f.keyIn) {
       this.f.keyIn = true;
       const k = this.player.drop(this.scene);
+      this.player.act('put_down', 1.6, 2.2, 3.4);
       k.rotation.set(Math.PI / 2, 0, 0);
       this.keyIt.carried = false;
       this.grip.moveTo(this.keyIt, new V3(-60, 59.5, 39.4));
@@ -367,6 +370,7 @@ class Checkpoint4 extends BaseLevel {
     }
     if (this.keyIt.s < 0.95) { this.ui.toast('The key rattles loose. Pour mass into it until it’s full size.'); return; }
     this.f.doorOpen = true;
+    this.player.act('turn_key', 2.4, 1.3, 1);
     this.keyMesh.visible = false;
     this.grip.remove(this.keyIt);
     this.doorCollider.min.set(9999, 9999, 9999); this.doorCollider.max.set(9999, 9999, 9999);

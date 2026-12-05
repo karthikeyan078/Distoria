@@ -33,7 +33,10 @@ const clipName = (f) => f.split('/').pop().replace(/\.fbx$/i, '').trim().toLower
 
 (async () => {
   try {
-    const { mesh, anims } = await (await fetch('/list')).json();
+    // ?only=siphon,pour converts just those clips into clips.json (then: node tools/fbx-convert/merge.js)
+    const only = new URLSearchParams(location.search).get('only');
+    let { mesh, anims } = await (await fetch('/list')).json();
+    if (only) anims = anims.filter((f) => only.split(',').includes(clipName(f)));
     const root = await load(mesh[0]);
     root.updateMatrixWorld(true);
     const skinned = []; root.traverse((n) => { if (n.isSkinnedMesh) skinned.push(n); });
@@ -50,7 +53,7 @@ const clipName = (f) => f.split('/').pop().replace(/\.fbx$/i, '').trim().toLower
       return data;
     });
     const meshes = [];
-    for (const m of skinned) {
+    for (const m of only ? [] : skinned) {
       const g = m.geometry, a = g.attributes;
       // skin indices stay local to this mesh's own skeleton; invBones maps them onto the master bones
       const si = Uint8Array.from(a.skinIndex.array);
@@ -97,7 +100,12 @@ const clipName = (f) => f.split('/').pop().replace(/\.fbx$/i, '').trim().toLower
         tracks.push({ b: nameIndex.get(bn), k: q ? 'q' : 'p', t: b64(new Float32Array(tr.times)), v: b64(vals) });
       }
       clips.push({ name: clipName(f), d: clip.duration, tracks });
+      o.traverse((n) => { if (n.geometry) n.geometry.dispose(); }); // each file is 55 MB: free it before the next
       await log(`clip ${clipName(f)}: ${clip.duration.toFixed(2)}s, ${tracks.length} tracks`);
+    }
+    if (only) {
+      await fetch('/out?name=clips.json', { method: 'POST', body: JSON.stringify(clips) });
+      await log('WROTE clips.json'); await log('DONE'); return;
     }
     const out = { version: 1, unit: 'cm', bones: outBones, meshes, clips };
     const js = 'window.DISTORIA_LIYAN = ' + JSON.stringify(out) + ';\n';

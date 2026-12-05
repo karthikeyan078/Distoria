@@ -27,7 +27,12 @@ class Player {
   }
 
   // Death / respawn presentation. kind: 'zap' (electrocuted) or 'knock' (knocked over)
-  startDeath(kind) { this.death = { kind, t: 0 }; }
+  // With the skinned Liyan, the electrocuted / knockdown clips do the fall; otherwise the model is tipped over.
+  startDeath(kind) {
+    const clip = kind === 'zap' ? this.act('electrocuted', 3, 1.8, 3.4) : this.act('knockdown', 3, 1.25, 0.3);
+    if (!clip) this.act('hit_reaction', 1.6, kind === 'zap' ? 0.7 : 1.15);
+    this.death = { kind, t: 0, clip };
+  }
   endDeath() { this.death = null; this.model.rotation.x = 0; this.model.rotation.z = 0; this.model.visible = true; }
   applyDeath(dt) {
     const d = this.death, m = this.model;
@@ -37,8 +42,8 @@ class Player {
       const j = d.t < 1.1 ? 0.07 : 0;
       m.position.x += (Math.random() - 0.5) * j; m.position.z += (Math.random() - 0.5) * j;
       m.rotation.z = Math.sin(d.t * 50) * 0.08 * (d.t < 1.1 ? 1 : 0);
-      if (d.t > 0.7) m.rotation.x = lerp(m.rotation.x, -1.45, 1 - Math.exp(-dt * 6));
-    } else if (d.t > 0.35) {
+      if (d.t > 0.7 && !d.clip) m.rotation.x = lerp(m.rotation.x, -1.45, 1 - Math.exp(-dt * 6));
+    } else if (d.t > 0.35 && !d.clip) {
       m.rotation.x = lerp(m.rotation.x, -1.5, 1 - Math.exp(-dt * 9));
     }
     // decoherence: flicker faster and faster before dissolving
@@ -46,7 +51,8 @@ class Player {
   }
 
   // Play a one-shot animation (press_button, pick_up, read, hit_reaction, celebrate…)
-  act(name, dur, timeScale = 1) { if (this.rig) this.rig.action(name, dur, timeScale); }
+  // start: seconds into the clip; air: keep playing while airborne. Returns false if the clip is missing.
+  act(name, dur, timeScale = 1, start = 0, air = false) { return !!this.rig && this.rig.action(name, dur, timeScale, start, air); }
 
   buildModel() {
     const g = new THREE.Group();
@@ -176,6 +182,8 @@ class Player {
     if (this.onGround) {
       // land-down clip only after real drops, never after a normal jump (jump apex is ~3.3)
       if (!wasGround && this.peakY - this.pos.y > 4.5) this.landT = this.rig ? this.rig.landDur : 0.28;
+      if (!wasGround && this.peakY - this.pos.y > 14 && this.peakY - this.pos.y <= 28) this.act('getup', 1.1, 1.4, 1); // hard landing: kneel, then stand
+      if (!wasGround) this.hangDrop = false;
       if (!wasGround && this.onLand) this.onLand(g, this.airTime, this.peakY - this.pos.y);
       this.airTime = 0; this.coyote = 0.12; this.peakY = this.pos.y;
     } else {
@@ -287,7 +295,7 @@ class Player {
       }
     }
     if (inp.jumpPressed) {
-      this.state = 'normal';
+      this.state = 'normal'; this.hangDrop = true; // let go: arms stay up as he drops
       this.vel.set(side.x * 9, 8, side.z * 9);
       this.peakY = this.pos.y; this.airTime = 0.01; this.onGround = false;
     }
@@ -342,7 +350,7 @@ class Player {
       this.rig.update(dt, {
         state: this.state, onGround: this.onGround, vy: this.vel.y, speed: Math.hypot(this.vel.x, this.vel.z),
         climbing: this.state === 'climb' ? this.climbDir : 0, climbSpeed: this.climbSpeed || 8, climbPhase: this.climbPhase || 0, carrying: !!this.carrying, pushing: this.pushing > 0, landT: this.landT,
-        gripAim: this.gripAim,
+        gripAim: this.gripAim, riding: this.riding, hangDrop: this.hangDrop, sneak: this.sneak,
       });
       return;
     }

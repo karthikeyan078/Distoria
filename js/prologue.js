@@ -264,7 +264,7 @@ class Prologue {
             this.lit([-170, 240, 0, 0.8, COOL], [-240, 200, -20, 0.6, 0xff5a4a], 1.2);
             return;
           }
-          this.at(5.2, () => { this.morning(true); this.put(liyan, 60, 161, 0.4, 1); this.put(peter, 330, 146, -Math.PI / 2); this.play(peter, 'walk', 0.6); });
+          this.at(5.2, () => { this.morning(true); this.put(liyan, 60, 161, 0.4, 1); this.play(liyan, (liyan.rig && liyan.rig.has('shiver')) ? 'shiver' : 'looking_around', 1); this.put(peter, 330, 146, -Math.PI / 2); this.play(peter, 'walk', 0.6); });
           const u = t - 5.2;
           peter.g.position.x = 330 - Math.max(0, u - 3.2) * 72;
           [5.2, 6.06, 6.92, 7.78, 8.64].forEach((s) => this.at(5.2 + s, () => Sound.hit()));

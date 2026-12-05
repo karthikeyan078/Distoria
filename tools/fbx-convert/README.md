@@ -9,3 +9,12 @@ Turns `Asset/Character/Mesh/*.fbx` + `Asset/Character/Animation/*.fbx` into `ass
 
 Clip names come from the file names: `hit reaction.fbx` → `hit_reaction`, `Looking Around.fbx` → `looking_around`.
 Export animations from Mixamo **In Place**; the converter also pins the hips' X/Z.
+
+## Adding new clips only
+
+To add clips without rebuilding the mesh (keeps `liyan.js` as it is and only adds or replaces clips):
+
+1. Put the new FBX files in `Asset/Character/Animation`.
+2. `node tools/fbx-convert/serve.js Asset/Character tools/fbx-convert/out`
+3. Open http://localhost:8766/?only=siphon,pour (the clip names, separated by commas) and wait for `DONE`.
+4. `node tools/fbx-convert/merge.js`

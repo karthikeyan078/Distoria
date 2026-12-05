@@ -111,7 +111,7 @@ class Checkpoint2 extends BaseLevel {
   craftSuit() {
     this.pieces.forEach((p) => this.removeItem(p.id));
     this.f.suit = true;
-    this.giveSuit();
+    this.giveSuit(true);
     this.grip.hotLimit = 20;
     Sound.craft();
     this.ui.flash('#00e5ff', 0.35, 80);

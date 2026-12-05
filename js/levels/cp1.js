@@ -228,6 +228,7 @@ class Checkpoint1 extends BaseLevel {
     }
     m.pos.set(clamp(p.x, m.minX, m.maxX), 75.3, clamp(p.z, m.minZ, m.maxZ));
     this.player.drop(this.scene);
+    this.player.act('put_down', 1.6, 2.2, 3.4);
     m.carried = false; this.mouseIt.carried = false;
     m.group.rotation.set(0, 0, 0);
     this.grip.setScale(this.mouseIt, this.mouseIt.s);
@@ -246,6 +247,7 @@ class Checkpoint1 extends BaseLevel {
 
   usbToPort() {
     const usb = this.player.drop(this.scene);
+    this.player.act('put_down', 1.6, 2.2, 3.4);
     usb.rotation.set(0, 0, 0);
     this.usbIt.carried = false;
     this.grip.moveTo(this.usbIt, new V3(-55, 76.55, 16.15));

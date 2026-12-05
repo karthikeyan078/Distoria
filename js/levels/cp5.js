@@ -125,6 +125,7 @@ class Checkpoint5 extends BaseLevel {
   insertChip() {
     this.f.chipIn = true;
     const c = this.player.drop(this.scene);
+    this.player.act('put_down', 1.6, 2.2, 3.4);
     c.position.set(29.2, 77.2, -38);
     c.rotation.set(0, -Math.PI / 2, 0);
     this.slotMat.emissive.set(0x5fd38a);

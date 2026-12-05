@@ -2,7 +2,9 @@
 // If the asset isn't present the game falls back to the code-built Liyan.
 // Animation clips available (file names in Asset/Character/Animation):
 //   idle, walk, run, jump_start, jump_air, land, climb_up, climb_idle, climb_mount, push, carry_idle, carry_walk,
-//   pick_up, press_button, read, hit_reaction, respawn, wake_up, looking_around, celebrate
+//   pick_up, press_button, read, hit_reaction, respawn, wake_up, looking_around, celebrate,
+//   siphon, pour, beam_pull, hang_drop, fall_loop, plane_ride, electrocuted, knockdown, getup, sneak, put_down,
+//   turn_key, shiver, wear_suit
 function b64ToTyped(b64, Type) {
   const bin = atob(b64);
   const u8 = new Uint8Array(bin.length);
@@ -150,6 +152,9 @@ function hipsCurve(clip) {
   return { times: tr.times, ys };
 }
 
+// which clip each Phase Grip action plays while Liyan stands still (the arms are still aimed by applyGrip)
+const GRIP_CLIP = { siphon: 'siphon', hot: 'siphon', pour: 'pour', beam: 'beam_pull' };
+
 // Cross-fading state machine for Liyan's clips.
 class LiyanAnimator {
   constructor(root, clips, bones) {
@@ -204,31 +209,39 @@ class LiyanAnimator {
   }
 
   // A one-shot action (press a button, read a note…) that plays for `dur` seconds, then hands back control.
-  action(name, dur, timeScale = 1) {
-    if (!this.has(name)) return;
-    this.oneShot = { name, t: dur };
+  // start: where in the clip to begin (seconds). air: keep playing while in the air.
+  action(name, dur, timeScale = 1, start = 0, air = false) {
+    if (!this.has(name)) return false;
+    this.oneShot = { name, t: dur, air };
     this.currentName = '';
-    this.play(name, 0.15, timeScale, true);
+    this.play(name, 0.15, timeScale, true, start);
+    return true;
   }
 
   update(dt, s) {
     if (this.oneShot) {
       this.oneShot.t -= dt;
       // walking away or jumping cancels a one-shot
-      if (this.oneShot.t <= 0 || (s.state === 'normal' && (s.speed > 2 || !s.onGround))) this.oneShot = null;
+      if (this.oneShot.t <= 0 || (s.state === 'normal' && (s.speed > 2 || (!s.onGround && !this.oneShot.air)))) this.oneShot = null;
     }
     if (!this.oneShot) {
       let name = 'idle', ts = 1, start = 0, once = false, fade = 0.2;
-      if (s.state === 'climb' && this.climbRise) {
+      const grip = s.gripAim && s.speed < 2 && s.onGround && s.state === 'normal' && GRIP_CLIP[s.gripAim.mode];
+      if (s.riding && this.has('plane_ride')) { name = 'plane_ride'; fade = 0.3; }
+      else if (s.state === 'climb' && this.climbRise) {
         name = 'climb_up'; ts = 0; fade = 0.12;
       } else if (s.state === 'climb') {
         name = s.climbing ? 'climb_up' : 'climb_idle';
         ts = s.climbing ? Math.sign(s.climbing) * s.climbSpeed / 2.5 : 1;
       } else if (s.state === 'frozen') name = s.carrying ? 'carry_idle' : 'idle';
       else if (!s.onGround) {
-        if (s.vy > 1.5) { name = 'jump_start'; start = this.takeoff; once = true; fade = 0.05; ts = 1.25; }
+        if (s.hangDrop && this.has('hang_drop')) { name = 'hang_drop'; start = 1; once = true; fade = 0.1; }
+        else if (s.vy < -18 && this.has('fall_loop')) { name = 'fall_loop'; fade = 0.35; } // only a real drop falls this fast
+        else if (s.vy > 1.5) { name = 'jump_start'; start = this.takeoff; once = true; fade = 0.05; ts = 1.25; }
         else { name = 'jump_air'; fade = 0.25; }
       } else if (s.landT > 0) { name = 'land'; once = true; fade = 0.06; ts = 1.2; }
+      else if (grip && this.has(grip)) { name = grip; fade = 0.25; }
+      else if (s.sneak && s.speed <= 10.5 && this.has('sneak')) { name = 'sneak'; ts = s.speed > 0.8 ? clamp(s.speed / 5, 0.6, 1.6) : 0; fade = 0.3; } // standing still = holding the crouch
       else if (s.pushing) { name = 'push'; ts = s.speed < 0.5 ? 0 : clamp(s.speed / 4.5, 0.5, 1.6); }
       else if (s.speed > 10.5) { name = 'run'; ts = clamp(s.speed / 12, 0.8, 1.6); }
       else if (s.speed > 0.8) { name = s.carrying ? 'carry_walk' : 'walk'; ts = clamp(s.speed / 6, 0.6, 1.8); }

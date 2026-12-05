@@ -56,6 +56,8 @@ class Sweepy {
     g.rotation.y = this.heading;
     scene.add(g);
     world.camBlockers.push(body);
+    this.ring = ring; this.eye = eye; this.bump = 0;
+    Models.get('sweeper', (g) => this.useModel(g.scene));
     if (this.lanes) {
       // clean stripes on the dusty carpet show where Sweepy drives
       const mat = new THREE.MeshBasicMaterial({ color: opts.laneColor ?? 0x55627a, transparent: true, opacity: opts.laneColor ? 0.12 : 0.35, depthWrite: false });
@@ -70,6 +72,47 @@ class Sweepy {
       this.pos.set(this.lanes[0].x, 0, this.lanes[0].z);
       this.wp = 1;
     }
+  }
+
+  // The robot vacuum model: same size as the code-built Sweepy (34 across), front towards +z.
+  useModel(m) {
+    const old = this.group.children.slice();
+    const wrap = this.wrap = new THREE.Group();
+    m.scale.setScalar(34 / 0.322);
+    wrap.add(m);
+    this.group.add(wrap);
+    const part = (n) => m.getObjectByName(n);
+    const spin = (n) => (part(n) ? Models.pivot(m, part(n)) : null);
+    this.parts = {
+      side: [spin('Brush1_6'), spin('Brush2_7')],
+      roller: spin('Brush3_8'),
+      lidar: spin('Lidar1_10'),
+      caster: spin('Wheel1_11'),
+      tyres: spin('Object_30'),
+    };
+    // the old shapes go, except the invisible body (it still blocks the camera) and the warning lights
+    old.forEach((o) => { if (o !== this.ring) o.visible = false; });
+    this.ring.geometry.dispose();
+    this.ring.geometry = new THREE.TorusGeometry(16.1, 0.35, 8, 64); // a light band round the side
+    this.ring.position.y = 6.6;
+    const dot = part('Object_24'); // the lidar's tiny red light
+    if (dot) { dot.material = this.ledMat; dot.scale.setScalar(2.5); }
+  }
+
+  // Wheels roll with the distance driven, brushes always sweep, the lidar spins faster when it hunts.
+  animateModel(dt, moved) {
+    const p = this.parts, hunt = this.mode === 'chase';
+    p.side.forEach((b, i) => { if (b) b.rotation.y += dt * (i ? -16 : 16) * (hunt ? 1.6 : 1); });
+    if (p.roller) p.roller.rotation.x += dt * 22;
+    if (p.lidar) p.lidar.rotation.y += dt * (hunt ? 14 : 5);
+    if (p.tyres) p.tyres.rotation.x += moved / 3.85;
+    if (p.caster) p.caster.rotation.x += moved / 1.6;
+    // bump: rock back and reverse a little, then carry on
+    this.bump = Math.max(0, this.bump - dt);
+    const b = this.bump / 0.45, t = performance.now() * 0.001;
+    this.wrap.position.z = -Math.sin(b * Math.PI) * 2.2;
+    this.wrap.rotation.x = -Math.sin(b * Math.PI) * 0.06 + Math.sin(t * 23) * 0.004; // and a faint motor hum
+    this.wrap.rotation.z = Math.sin(t * 17) * 0.004;
   }
 
   // Grip noise nearby: Sweepy's glitching sensor reads it as dirt and hunts.
@@ -125,7 +168,9 @@ class Sweepy {
 
     const nx = this.pos.x + Math.sin(this.heading) * spd * dt;
     const nz = this.pos.z + Math.cos(this.heading) * spd * dt;
+    const before = this.pos.clone();
     if (this.blocked(nx, nz)) {
+      if (this.bump <= 0 && this.mode === 'wander') this.bump = 0.45;
       if (this.mode === 'wander' && this.lanes) {
         this.wp = (this.wp + 1) % this.lanes.length;
       } else if (this.mode === 'wander') {
@@ -145,6 +190,7 @@ class Sweepy {
     this.group.position.copy(this.pos);
     this.group.rotation.y = this.heading;
     this.brushes.forEach((b, i) => { b.rotation.y += dt * (i ? -14 : 14); });
+    if (this.parts) this.animateModel(dt, this.pos.distanceTo(before));
     const hostile = this.mode === 'chase';
     this.ledMat.color.set(hostile ? 0xff2a4a : 0x00e5ff);
     this.ledMat.emissive.set(hostile ? 0xff2a4a : 0x00e5ff);
@@ -199,7 +245,49 @@ class Cat {
     g.add(part(C.body().shade(22, 46, [0, 0.1, 0])), head);
     this.group = g;
     scene.add(g);
+    Models.get('cat', (gl) => this.useModel(gl));
   }
+
+  // The cat model and its walk cycle; head turns, tail swish and glowing eyes are added on top in code.
+  useModel(gl) {
+    const m = gl.scene, k = 0.65;
+    m.scale.setScalar(k);
+    m.position.z = -18.3 * k; // the model's middle on the cat's position, head towards +z
+    const clip = gl.animations[0];
+    if (!clip) return;
+    // walk in place: drop any track that slides the whole cat forward
+    clip.tracks = clip.tracks.filter((t) => !/^(walk|fst)\.position/.test(t.name));
+    this.group.children.forEach((o) => { o.visible = false; });
+    this.group.add(m);
+    this.group.updateMatrixWorld(true);
+    const mixer = new THREE.AnimationMixer(m), walk = mixer.clipAction(clip);
+    walk.play();
+    const bone = (n) => m.getObjectByName(n);
+    const eyes = m.getObjectByName('0002_pet_s_4cat_Black_1');
+    if (eyes) {
+      eyes.material = eyes.material.clone();
+      eyes.material.emissiveMap = eyes.material.map;
+      this.eyeMat = eyes.material; // the code below colours it: green when calm, red when she has seen you
+    }
+    this.model = { mixer, walk, head: bone('cat_bip-Head'), neck: bone('cat_bip-Neck'), tail: ['cat_bip-Tail', 'cat_bip-Tail1', 'cat_bip-Tail2', 'cat_bip-Tail3'].map(bone).filter(Boolean), spine: bone('cat_bip-Spine1') };
+  }
+
+  // speed: how fast she is moving (0 = standing)
+  animateModel(dt, speed) {
+    const M = this.model, now = performance.now() * 0.001, up = new V3(0, 1, 0);
+    // walk cycle at the speed she moves; standing, it eases to a stop with the legs under her
+    const want = speed > 0.5 ? clamp(speed / 9, 0.6, 2.6) : 0;
+    M.walk.timeScale += (want - M.walk.timeScale) * Math.min(1, dt * 6);
+    M.mixer.update(dt);
+    Models.turnBone(M.head, up, this.head.rotation.y * 0.8);         // looking around (same angle as the code-built head)
+    Models.turnBone(M.neck, up, this.head.rotation.y * 0.3);
+    const fast = this.state === 'alert' || this.state === 'investigate' ? 7 : 2.2;
+    M.tail.forEach((b, i) => Models.turnBone(b, up, Math.sin(now * fast + i * 0.7) * (0.18 + i * 0.05)));
+    if (!speed) Models.turnBone(M.spine, new V3(1, 0, 0).applyAxisAngle(up, this.heading), Math.sin(now * 2.4) * 0.015); // breathing
+    if (this.state === 'pounce') Models.turnBone(M.spine, new V3(1, 0, 0).applyAxisAngle(up, this.heading), -0.25 * Math.sin(Math.min(1, this.pt) * Math.PI)); // stretch out mid-leap
+  }
+
+  sneakNear(P) { return this.active && !this.tame && Math.abs(P.pos.y - this.y) < 20 && Math.hypot(P.pos.x - this.pos.x, P.pos.z - this.pos.z) < 70; }
 
   canSee(player) {
     const eye = new V3(this.pos.x + Math.sin(this.heading) * 20, this.y + 26, this.pos.z + Math.cos(this.heading) * 20);
@@ -293,6 +381,9 @@ class Cat {
       if (!this.tame && !['pounce', 'trapped', 'friendly'].includes(this.state) && playerHere && near < 13) { this.detect = 1; this.state = 'alert'; }
     }
 
+    const mv = this.lastPos ? Math.hypot(this.pos.x - this.lastPos.x, this.pos.z - this.lastPos.z) / Math.max(dt, 1e-4) : 0;
+    this.lastPos = (this.lastPos || new V3()).copy(this.pos);
+    if (this.model) this.animateModel(dt, moving ? mv : 0);
     this.walkT += dt * (moving ? 9 : 0);
     this.legs.forEach((l, i) => { l.rotation.x = moving ? Math.sin(this.walkT + (i % 2 ? Math.PI : 0) + (i > 1 ? Math.PI / 2 : 0)) * 0.5 : 0; });
     const t = performance.now() * 0.002;
@@ -300,6 +391,7 @@ class Cat {
     const hostile = this.detect;
     this.eyeMat.color.setRGB(lerp(0.49, 1, hostile), lerp(1, 0.16, hostile), lerp(0.48, 0.29, hostile));
     this.eyeMat.emissive.copy(this.eyeMat.color);
+    if (this.model) { this.eyeMat.color.set(0xffffff); this.eyeMat.emissiveIntensity = 0.35 + hostile * 1.6; }
     this.group.position.copy(this.pos);
     this.group.rotation.y = this.heading;
   }
@@ -312,6 +404,8 @@ class Drone {
     this.pos = this.path[0].clone(); this.pos.y = this.y;
     this.wp = 1; this.detect = 0; this.beepT = 0;
     const g = Props.drone().build({ cast: false });
+    this.oldParts = g.children.slice();
+    this.yaw = 0; this.tilt = 0; this.scanT = Math.random() * 6;
     this.eyeMat = new THREE.MeshStandardMaterial({ color: 0x00e5ff, emissive: 0x00e5ff, emissiveIntensity: 2 });
     const eye = new THREE.Mesh(new THREE.SphereGeometry(1.8, 24, 14), this.eyeMat);
     eye.position.y = -3.1; eye.scale.y = 0.6;
@@ -332,9 +426,62 @@ class Drone {
     this.spot = new THREE.Mesh(new THREE.CircleGeometry(this.r, 40), this.spotMat);
     this.spot.rotation.x = -Math.PI / 2;
     scene.add(this.spot);
-    this.group = g;
+    this.group = g; this.eye = eye;
     scene.add(g);
+    Models.get('drone', (gl) => this.useModel(gl.scene));
   }
+
+  // The drone model, scaled to the code-built one and turned so its camera faces forward (+z).
+  useModel(m) {
+    const wrap = this.wrap = new THREE.Group();
+    m.scale.setScalar(1.15);
+    m.rotation.y = -Math.PI / 2;
+    wrap.add(m);
+    this.group.add(wrap);
+    this.group.updateMatrixWorld(true);
+    [...this.oldParts, ...this.rotors].forEach((o) => { o.visible = false; });
+    this.rotors = [1, 2, 3, 4].map((i) => m.getObjectByName('Rotor' + i)).filter(Boolean).map((r) => {
+      const hub = r.children.find((c) => /metal/.test(c.name)) || r;
+      const p = Models.pivot(m, r, m.worldToLocal(new THREE.Box3().setFromObject(hub).getCenter(new V3())));
+      // faint disc where the blades blur
+      const disc = new THREE.Mesh(new THREE.CircleGeometry(4.7, 32), new THREE.MeshBasicMaterial({ color: 0xdfe6ea, transparent: true, opacity: 0.1, depthWrite: false, side: THREE.DoubleSide }));
+      disc.rotation.x = -Math.PI / 2; disc.position.y = 0.8;
+      p.add(disc);
+      return p;
+    });
+    const cam = m.getObjectByName('Camera');
+    if (cam) {
+      this.cam = Models.pivot(m, cam);
+      this.eye.geometry.dispose();
+      this.eye.geometry = new THREE.SphereGeometry(0.62, 20, 14);
+      this.eye.scale.set(0.45, 1, 1);
+      this.eye.position.set(0.5, 0, 0);
+      this.cam.add(this.eye); // the glowing lens turns with the camera
+    }
+    const red = m.getObjectByName('Drone_shd_red_0');
+    if (red) { red.material = red.material.clone(); this.stripe = red.material; }
+  }
+
+  // Rotors spin, the body leans into its flight, the camera sweeps side to side and locks on when it sees you.
+  animateModel(dt, player, speed) {
+    const t = performance.now() * 0.001, alert = this.detect;
+    this.rotors.forEach((r, i) => { r.rotation.y += dt * (i % 2 ? -46 : 46) * (1 + alert * 0.4); });
+    this.tilt += ((speed > 1 ? 0.14 : 0) - this.tilt) * Math.min(1, dt * 3);
+    this.wrap.rotation.x = this.tilt + Math.sin(t * 1.7) * 0.025;
+    this.wrap.rotation.z = Math.sin(t * 1.3) * 0.035 + (alert > 0.6 ? Math.sin(t * 40) * 0.05 : 0); // shudders when it's about to catch you
+    if (this.cam) {
+      // turn the camera toward Liyan (0 = straight ahead), or sweep slowly while it patrols
+      const toP = lerpAngle(0, Math.atan2(player.pos.x - this.pos.x, player.pos.z - this.pos.z) - this.yaw, 1);
+      const want = alert > 0.05 ? clamp(toP, -1.4, 1.4) : Math.sin((this.scanT += dt) * 0.9) * 0.7;
+      this.cam.rotation.y += (want - this.cam.rotation.y) * Math.min(1, dt * (alert > 0.05 ? 8 : 2));
+    }
+    if (this.stripe) {
+      this.stripe.emissive.copy(this.eyeMat.color);
+      this.stripe.emissiveIntensity = alert > 0.05 ? (Math.sin(t * 18) > 0 ? 0.9 : 0.15) : 0.12;
+    }
+  }
+
+  sneakNear(P) { return P.pos.y < 6 && Math.hypot(P.pos.x - this.pos.x, P.pos.z - this.pos.z) < this.r + 22; }
 
   update(dt, player, level) {
     this.lure = this.lure && this.lure.t > 0 ? this.lure : null;
@@ -344,8 +491,10 @@ class Drone {
     if (d < 1 && !this.lure) this.wp = (this.wp + 1) % this.path.length;
     else { const s = Math.min(d, this.speed * dt); this.pos.x += dx / d * s; this.pos.z += dz / d * s; }
     this.group.position.set(this.pos.x, this.y + Math.sin(performance.now() * 0.002) * 1.2, this.pos.z);
-    this.group.rotation.y = Math.atan2(dx, dz);
-    this.rotors.forEach((r) => { r.rotation.y += dt * 40; });
+    if (d > 0.5) this.yaw = lerpAngle(this.yaw, Math.atan2(dx, dz), 1 - Math.exp(-3 * dt)); // turn smoothly at corners
+    this.group.rotation.y = this.yaw;
+    if (this.wrap) this.animateModel(dt, player, d > 1 ? this.speed : 0);
+    else this.rotors.forEach((r) => { r.rotation.y += dt * 40; });
     this.spot.position.set(this.pos.x, 0.08, this.pos.z);
 
     const inside = player.pos.y < 6 && Math.hypot(player.pos.x - this.pos.x, player.pos.z - this.pos.z) < this.r;

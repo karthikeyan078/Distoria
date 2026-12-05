@@ -22,6 +22,9 @@ const ICONS = {
 const icon = (n) => `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n]}</svg>`;
 
 // Every menu in the game: main menu, play, options, credits, about, pause, confirmations and end screens.
+
+// Models by other artists. CC BY 4.0 asks for this credit, so keep it when the rest of Credits is written.
+const MODEL_CREDITS = '<div><h3>3D models</h3><p>"Drone" by 31415926 · "Robot vacuum Cleaner Rob-vac" by darkfrei · from Sketchfab, licensed CC BY 4.0</p></div>';
 // Works with mouse, keyboard (arrows, Enter, Esc) and controller.
 const Menu = (() => {
   const $ = (id) => document.getElementById(id);
@@ -93,7 +96,7 @@ const Menu = (() => {
         <div class="rows">${rows}</div>
         <footer>${foot}<button class="sb" data-act="back">Back</button></footer></section>`;
     },
-    credits: () => `<section class="doc">${head('Credits')}<div class="cr">${['Development team', 'Design', 'Programming', 'Art', 'Audio', 'Special thanks'].map((t) => `<div><h3>${t}</h3><p>To be added</p></div>`).join('')}</div><footer><button class="sb" data-act="back">Back</button></footer></section>`,
+    credits: () => `<section class="doc">${head('Credits')}<div class="cr">${['Development team', 'Design', 'Programming', 'Art', 'Audio', 'Special thanks'].map((t) => `<div><h3>${t}</h3><p>To be added</p></div>`).join('')}${MODEL_CREDITS}</div><footer><button class="sb" data-act="back">Back</button></footer></section>`,
     about: () => `<section class="doc">${head('About')}<div class="ab"><div><h3>The game</h3><p>Description to be added</p></div><div><h3>Version</h3><p>To be added</p></div></div><footer><button class="sb" data-act="back">Back</button></footer></section>`,
     // after New game, when the game is connected to the creator's Sheet
     player: () => {

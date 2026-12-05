@@ -116,9 +116,9 @@ class BaseLevel {
   hasItem(id) { return this.items.has(id); }
   removeItem(id) { this.items.delete(id); }
 
-  giveSuit() {
+  giveSuit(built) {
     this.energy = 100;
-    this.player.setSuit(true);
+    if (built) { this.player.act('wear_suit', 3.2, 1.5); this.later(1.2, () => this.player.setSuit(true)); } else this.player.setSuit(true);
   }
 
   addCell(pos) {
@@ -156,7 +156,6 @@ class BaseLevel {
     P.state = 'frozen';
     P.vel.set(0, 0, 0);
     P.startDeath(zap ? 'zap' : 'knock');
-    P.act('hit_reaction', 1.6, zap ? 0.7 : 1.15);
     Sound.hit();
     if (zap) {
       Sound.zap();
@@ -557,6 +556,7 @@ class BaseLevel {
     if (this.controlOverride) this.controlOverride(dt, inp);
     else P.update(dt, state, W, this.camCtl.yaw);
     this.enemies.forEach((e) => e.update(dt, P, this));
+    P.sneak = this.enemies.some((e) => e.sneakNear && e.sneakNear(P));
     this.hazards.forEach((h) => h.update(dt, P, this));
     if (!this.controlOverride) this.camCtl.update(dt, P, inp);
     this.grip.update(dt, this.choiceState ? { down: new Set(), consume: () => false } : inp);
