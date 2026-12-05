@@ -1,0 +1,171 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@500;700&family=Noto+Sans+Tamil:wght@500;700&display=swap" rel="stylesheet">
+</head><body style="margin:0;background:#000">
+<!-- Puts the trailer together for one language: frames + letterbox + subtitles + title, voices + music, encoded to MP4. -->
+<script src="https://cdn.jsdelivr.net/npm/mp4-muxer@5.1.3/build/mp4-muxer.js"></script>
+<script>addEventListener('error', (e) => fetch('/done', { method: 'POST', body: 'ERROR encode page: ' + e.message })); // never hang render.js</script>
+<script>document.write(`<script src="/tools/trailer/${new URLSearchParams(location.search).get('edit') || 'edit'}.js"><\/script>`); // which video's edit</script>
+<script src="/js/lang-ta.js"></script>
+<script>
+const LANG = new URLSearchParams(location.search).get('lang') || 'en', TA = LANG === 'ta';
+const T = window.TRAILER, FPS = T.fps, W = T.width, H = T.height, SR = 48000;
+const log = (s) => fetch('/log', { method: 'POST', body: `[encode ${LANG}] ${s}` });
+
+// when each shot starts, in seconds
+let at = 0;
+const start = {};
+for (const s of T.shots) { s.n = Math.round((s.film ? s.film[2] - s.film[1] : s.len * (s.speed || 1)) / (s.speed || 1) * FPS); start[s.name] = at; s.at = at; at += s.n / FPS; }
+const TOTAL = at, FRAMES = Math.round(TOTAL * FPS);
+
+// ---------------- sound: the game's own music code, run on an offline audio context ----------------
+let fake = 0;
+const actx = new OfflineAudioContext(2, Math.ceil((TOTAL + 1) * SR), SR);
+Object.defineProperty(actx, 'currentTime', { get: () => fake }); // the music code schedules "now + x": now is wherever we say
+window.AudioContext = function () { return actx; };
+</script>
+<script src="/js/audio.js"></script>
+<script>
+async function soundtrack() {
+  Sound.init();
+  Sound.setLevels(0.9, 0.8, 0.7);
+  for (const [shot, t, kind, ...a] of T.music) {
+    fake = start[shot] + t - 0.05;
+    if (kind === 'sfx') Sound[a[0]](0.5); else Score.play([[0, kind, ...a]]);
+  }
+  const [p0, p1, every] = T.pulse;
+  for (let t = start[p0] + 0.24; t < start[p1] - 0.2; t += every) { fake = t - 0.05; Score.play([[0, 'heart']]); }
+  // voices, with the music ducked under them
+  const lines = [];
+  for (const [shot, t, id, who, text] of T.voice) {
+    const url = TA ? `/assets/voice/ta/${id}.mp3` : `/assets/voice/${id}.mp3`;
+    const buf = await actx.decodeAudioData(await (await fetch(url)).arrayBuffer());
+    const when = start[shot] + t, src = actx.createBufferSource(), gain = actx.createGain();
+    gain.gain.value = 1.15;
+    src.buffer = buf; src.connect(gain).connect(actx.destination); src.start(when);
+    fake = when - 0.3; Score.duck(true);
+    fake = when + buf.duration; Score.duck(false);
+    lines.push({ from: when, to: when + buf.duration + 0.35, text: TA ? (TAMIL[text] || text) : text });
+  }
+  fake = TOTAL - 1.2; Score.stop();
+  const audio = await actx.startRendering();
+  // loud enough, never clipping
+  let peak = 0;
+  for (let c = 0; c < 2; c++) for (const x of audio.getChannelData(c)) peak = Math.max(peak, Math.abs(x));
+  const k = 0.89 / (peak || 1);
+  for (let c = 0; c < 2; c++) { const d = audio.getChannelData(c); for (let i = 0; i < d.length; i++) d[i] *= k; }
+  // fade the very end
+  for (let c = 0; c < 2; c++) { const d = audio.getChannelData(c), f = SR; for (let i = 0; i < f; i++) d[d.length - 1 - i] *= i / f; }
+  return { audio, lines };
+}
+
+// ---------------- pictures ----------------
+const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+const g = cv.getContext('2d');
+const BAR = Math.round(H * 0.11);
+const font = (w, px) => `${w} ${px}px ${TA ? '"Noto Sans Tamil", ' : ''}Rajdhani, sans-serif`;
+function wrap(text, max) {
+  const words = text.split(' '), rows = [];
+  let row = '';
+  for (const w of words) { const t = row ? row + ' ' + w : w; if (g.measureText(t).width > max && row) { rows.push(row); row = w; } else row = t; }
+  rows.push(row);
+  return rows;
+}
+function compose(img, t, shot, lines) {
+  g.fillStyle = '#000'; g.fillRect(0, 0, W, H);
+  g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
+  g.drawImage(img, 0, 0, W, H);
+  const k = t - shot.at;
+  if (shot.flash) { const f = Math.max(0, 1 - k / 0.9); g.fillStyle = `rgba(223,246,255,${f * 0.95})`; g.fillRect(0, 0, W, H); }
+  if (shot.name === 'title') title(k, shot.n / FPS);
+  if (shot.caption) caption(shot.caption[TA ? 1 : 0], k, shot.n / FPS);
+  // fades from and to black at the shot's edges
+  const [fi, fo] = shot.fade || [0, 0], len = shot.n / FPS;
+  const fade = Math.max(0, fi ? 1 - k / fi : 0, fo ? 1 - (len - k) / fo : 0);
+  if (fade > 0) { g.fillStyle = `rgba(0,0,0,${Math.min(1, fade)})`; g.fillRect(0, 0, W, H); }
+  // letterbox, with the subtitle in the bottom bar
+  g.fillStyle = '#000'; g.fillRect(0, 0, W, BAR); g.fillRect(0, H - BAR, W, BAR);
+  const l = lines.find((x) => t >= x.from && t < x.to);
+  if (l) {
+    const a = Math.min(1, (t - l.from) / 0.2, (l.to - t) / 0.2);
+    g.font = font(500, TA ? 38 : 44); g.textAlign = 'center'; g.textBaseline = 'middle';
+    const rows = wrap(l.text, W * 0.8);
+    rows.forEach((r, i) => { g.fillStyle = `rgba(238,244,250,${a})`; g.fillText(r, W / 2, H - BAR / 2 + (i - (rows.length - 1) / 2) * (TA ? 50 : 48)); });
+  }
+}
+// big caption low in the picture: letters slide together as it fades in, and it fades out before the cut
+function caption(text, k, len) {
+  const a = Math.max(0, Math.min(1, (k - 0.25) / 0.5, (len - k) / 0.4)), s = Math.max(0, Math.min(1, (k - 0.25) / 0.9));
+  g.save();
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.shadowColor = 'rgba(0,0,0,0.75)'; g.shadowBlur = 22;
+  g.fillStyle = `rgba(244,248,252,${a})`;
+  if (/[஀-௿]/.test(text)) { g.font = '700 58px "Noto Sans Tamil", sans-serif'; g.fillText(text, W / 2, H - BAR - 78); }
+  else { g.font = '700 70px Rajdhani, sans-serif'; spaced(text, W / 2, H - BAR - 78, 70 * (0.2 + (1 - s * s) * 0.12)); }
+  g.restore();
+}
+function title(k, len) {
+  const t = T.title[LANG], a = (x) => Math.max(0, Math.min(1, x));
+  g.fillStyle = `rgba(3,6,14,${0.72 * a(k / 0.6)})`; g.fillRect(0, 0, W, H);
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  const glow = (c, blur) => { g.shadowColor = c; g.shadowBlur = blur; };
+  // the name: letters spread out as it appears
+  const s = a(k / 1.2), sp = 0.3 + (1 - s) * 0.25;
+  g.font = '700 150px Rajdhani, sans-serif'; glow('rgba(67,220,255,0.65)', 40); g.fillStyle = `rgba(240,250,255,${s})`;
+  spaced(t.name, W / 2, H * 0.44, sp * 150);
+  g.font = '700 46px Rajdhani, sans-serif'; glow('rgba(67,220,255,0.5)', 20); g.fillStyle = `rgba(108,232,255,${a((k - 0.6) / 0.8)})`;
+  spaced(t.sub, W / 2, H * 0.44 + 112, 0.42 * 46);
+  glow('transparent', 0);
+  g.font = font(700, TA ? 34 : 32); g.fillStyle = `rgba(255,196,90,${a((k - 1.3) / 0.8)})`;
+  spaced(t.soon, W / 2, H * 0.44 + 200, 0.35 * 32);
+}
+function spaced(text, x, y, gap) { // letter-spaced, centred
+  const ch = /[஀-௿]/.test(text) ? [text] : [...text], w = ch.reduce((s, c) => s + g.measureText(c).width, 0) + gap * (ch.length - 1);
+  let cx = x - w / 2;
+  g.textAlign = 'left';
+  for (const c of ch) { g.fillText(c, cx, y); cx += g.measureText(c).width + gap; }
+  g.textAlign = 'center';
+}
+const loadFrame = async (name, n) => createImageBitmap(await (await fetch(`/frames/${name}/${String(n).padStart(5, '0')}.jpg`)).blob());
+
+(async () => {
+  try {
+    await document.fonts.load(font(500, 40)); await document.fonts.load('700 150px Rajdhani');
+    if (TA) await document.fonts.load('500 40px "Noto Sans Tamil"', 'தமிழ்');
+    const { audio, lines } = await soundtrack();
+    log(`sound ready, ${TOTAL.toFixed(2)} s, ${FRAMES} frames`);
+
+    const muxer = new Mp4Muxer.Muxer({ target: new Mp4Muxer.ArrayBufferTarget(), video: { codec: 'avc', width: W, height: H, frameRate: FPS }, audio: { codec: 'aac', numberOfChannels: 2, sampleRate: SR }, fastStart: 'in-memory' });
+    let fail = null;
+    const ve = new VideoEncoder({ output: (c, m) => muxer.addVideoChunk(c, m), error: (e) => { fail = e; } });
+    ve.configure({ codec: 'avc1.640028', width: W, height: H, bitrate: T.bitrate || 12e6, bitrateMode: 'variable', latencyMode: 'quality', framerate: FPS });
+    const ae = new AudioEncoder({ output: (c, m) => muxer.addAudioChunk(c, m), error: (e) => { fail = e; } });
+    ae.configure({ codec: 'mp4a.40.2', sampleRate: SR, numberOfChannels: 2, bitrate: 192000 });
+
+    let i = 0;
+    for (const s of T.shots) for (let n = 0; n < s.n; n++, i++) {
+      const img = await loadFrame(s.name, n);
+      compose(img, i / FPS, s, lines); img.close();
+      const f = new VideoFrame(cv, { timestamp: Math.round(i * 1e6 / FPS), duration: Math.round(1e6 / FPS) });
+      ve.encode(f, { keyFrame: i % (FPS * 2) === 0 }); f.close();
+      while (ve.encodeQueueSize > 8) await new Promise((r) => setTimeout(r, 5));
+      if (fail) throw fail;
+      if (i % 150 === 0) log(`frame ${i}/${FRAMES}`);
+    }
+    // audio, cut to the video's length
+    const len = Math.round(TOTAL * SR), CH = 1024;
+    for (let s0 = 0; s0 < len; s0 += CH) {
+      const n = Math.min(CH, len - s0), data = new Float32Array(n * 2);
+      data.set(audio.getChannelData(0).subarray(s0, s0 + n), 0); data.set(audio.getChannelData(1).subarray(s0, s0 + n), n);
+      const d = new AudioData({ format: 'f32-planar', sampleRate: SR, numberOfFrames: n, numberOfChannels: 2, timestamp: Math.round(s0 * 1e6 / SR), data });
+      ae.encode(d); d.close();
+    }
+    await ve.flush(); await ae.flush();
+    if (fail) throw fail;
+    muxer.finalize();
+    await fetch(`/out?lang=${LANG}`, { method: 'POST', body: muxer.target.buffer });
+    await fetch('/done', { method: 'POST', body: 'encode ' + LANG });
+  } catch (e) { await fetch('/done', { method: 'POST', body: `ERROR encode ${LANG}: ${e.stack || e}` }); }
+})();
+</script>
+</body></html>

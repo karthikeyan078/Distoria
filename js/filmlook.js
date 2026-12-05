@@ -75,7 +75,7 @@ class FilmLook {
 
   resize() {
     const s = this.r.getDrawingBufferSize(new THREE.Vector2());
-    s.multiplyScalar(Math.min(1, Math.sqrt(1.3e6 / (s.x * s.y)))).floor(); // enough for a soft film picture, and runs smoothly on laptops
+    s.multiplyScalar(Math.min(1, Math.sqrt((window.FILM_MAX_PIXELS || 1.3e6) / (s.x * s.y)))).floor(); // enough for a soft film picture, and runs smoothly on laptops (the trailer renderer raises it)
     if (this.w === s.x && this.h === s.y) return;
     this.dispose();
     this.w = s.x; this.h = s.y;
