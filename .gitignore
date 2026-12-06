@@ -12,3 +12,8 @@ Thumbs.db
 desktop.ini
 # Trailer renderer output (frames)
 /tools/trailer/out/
+
+# Promo videos and posters: kept on this PC, shared on YouTube or a GitHub Release instead (made by tools/trailer)
+/Promo/
+# Prop models the game does not load
+/Asset/Prop/

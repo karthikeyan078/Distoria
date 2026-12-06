@@ -24,7 +24,23 @@ const icon = (n) => `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${I
 // Every menu in the game: main menu, play, options, credits, about, pause, confirmations and end screens.
 
 // Models by other artists. CC BY 4.0 asks for this credit, so keep it when the rest of Credits is written.
-const MODEL_CREDITS = '<div><h3>3D models</h3><p>"Drone" by 31415926 · "Robot vacuum Cleaner Rob-vac" by darkfrei · from Sketchfab, licensed CC BY 4.0</p></div>';
+// Credits and About. Every line is its own element, so the Tamil version can swap it whole.
+const block = (title, lines) => `<div><h3>${title}</h3>${lines.map((l) => `<p>${l}</p>`).join('')}</div>`;
+const CREDITS = [
+  block('Designed and developed by', ['<a href="https://karthikeyan078.github.io/" target="_blank" rel="noopener">Karthikeyan RV</a>']),
+  block('Characters and animations', ['Mixamo (Adobe)']),
+  block('Audio', ['Music and sound effects: made for the game', 'English voices: Kokoro TTS (Apache 2.0)', 'Tamil voices: Sarvam AI']),
+  block('3D models', ['"Drone" by 31415926, Sketchfab, CC BY 4.0', '"Robot vacuum Cleaner Rob-vac" by darkfrei, Sketchfab, CC BY 4.0', '"Cat Model and Animation" by LostBoyz2078, Sketchfab, CC BY-NC 4.0']),
+  block('Built with', ['Three.js (MIT licence)']),
+  block('Fonts', ['Rajdhani, Inter, Roboto Mono, Orbitron, Share Tech Mono, Caveat and Anek Tamil (Google Fonts, SIL Open Font License)']),
+].join('');
+const ABOUT = () => [
+  block('Distoria: Quantum Shrink', ['Liyan stayed late at the office. He only needed Peter’s computer for five minutes. Then Peter’s secret machine switched on, and Liyan woke up 1.8 cm tall.',
+    'At sunrise the change becomes permanent. Before then, he has to cross a giant office and grow back to his real size.']),
+  block('How you play', ['Use the Phase Grip to shrink objects and store their mass, or pour that mass back to make them grow. Turn everyday things into stairs, bridges and tools. Climb cables, ride a paper plane, slip into the computer itself, and stay hidden from Sweepy the robot cleaner, Qubit the cat and the security drone.']),
+  `<div><h3>Five checkpoints</h3><ol>${Object.values(CHECKPOINTS).map((t) => `<li>${t}</li>`).join('')}</ol></div>`,
+  block('Play', ['In your web browser, with keyboard and mouse or a game controller.', 'Languages: English and Tamil.']),
+].join('');
 // Works with mouse, keyboard (arrows, Enter, Esc) and controller.
 const Menu = (() => {
   const $ = (id) => document.getElementById(id);
@@ -35,6 +51,8 @@ const Menu = (() => {
   const item = (act, label, sub = '', off = false) => `<button class="mi${off ? ' off' : ''}" data-act="${act}"${off ? ' aria-disabled="true"' : ''}><b>${label}</b>${sub ? `<small>${sub}</small>` : ''}</button>`;
   const list = (items) => `<nav class="mlist">${items.join('')}</nav>`;
   const head = (t) => `<h2 class="mhead">${t}</h2>`;
+  // the F2 test menu (start anywhere) works only on the creator's own computer, never on the published site
+  const TESTING = ['localhost', '127.0.0.1', ''].includes(location.hostname);
 
   // ----- settings rows -----
   const val = (k) => (draft && k in draft ? draft[k] : Settings.get(k));
@@ -96,8 +114,8 @@ const Menu = (() => {
         <div class="rows">${rows}</div>
         <footer>${foot}<button class="sb" data-act="back">Back</button></footer></section>`;
     },
-    credits: () => `<section class="doc">${head('Credits')}<div class="cr">${['Development team', 'Design', 'Programming', 'Art', 'Audio', 'Special thanks'].map((t) => `<div><h3>${t}</h3><p>To be added</p></div>`).join('')}${MODEL_CREDITS}</div><footer><button class="sb" data-act="back">Back</button></footer></section>`,
-    about: () => `<section class="doc">${head('About')}<div class="ab"><div><h3>The game</h3><p>Description to be added</p></div><div><h3>Version</h3><p>To be added</p></div></div><footer><button class="sb" data-act="back">Back</button></footer></section>`,
+    credits: () => `<section class="doc">${head('Credits')}<div class="cr">${CREDITS}</div><footer><button class="sb" data-act="back">Back</button></footer></section>`,
+    about: () => `<section class="doc">${head('About')}<div class="ab">${ABOUT()}</div><footer><button class="sb" data-act="back">Back</button></footer></section>`,
     // after New game, when the game is connected to the creator's Sheet
     player: () => {
       const p = Online.me || {};
@@ -290,7 +308,7 @@ const Menu = (() => {
     const typing = e.target.matches && e.target.matches('input[type=text], input[type=email], textarea');
     if (d && typing && (e.target.tagName === 'TEXTAREA' || d === 'left' || d === 'right')) return; // moves the text cursor
     if (d) { e.preventDefault(); move(d); } else if (e.code === 'Escape' && performance.now() - opened > 300) { e.stopImmediatePropagation(); back(); }
-    else if (e.code === 'F2' && stack[stack.length - 1] === 'main') open('select');
+    else if (e.code === 'F2' && TESTING && stack[stack.length - 1] === 'main') open('select');
   }, true);
 
   Object.defineProperties(api, { isOpen: { get: () => stack.length > 0 }, top: { get: () => stack[stack.length - 1] } });

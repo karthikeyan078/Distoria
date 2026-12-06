@@ -143,6 +143,7 @@ const goToMenu = () => { location.href = location.pathname; };
   if (params.has('task')) Online.skipped(cp);
 
   function begin(skip) {
+    started = true; MenuMusic.stop();
     Sound.init();
     // started with a controller: browsers keep sound off until the mouse or keyboard is used once
     if (Pad.active) ['mousedown', 'keydown'].forEach((e) => addEventListener(e, () => Sound.init(), { once: true }));
@@ -153,6 +154,10 @@ const goToMenu = () => { location.href = location.pathname; };
     try { localStorage.setItem('distoria.last', cp); } catch (e) { /* storage unavailable */ }
     level.start(skip || level.startTask > 1);
   }
+  // menu music, from the first click or key press (browsers keep sound off until then)
+  let started = false;
+  const menuMusic = () => { if (!started) MenuMusic.start(); };
+  ['pointerdown', 'keydown'].forEach((e) => addEventListener(e, menuMusic, { once: true }));
   function pause(on) {
     if (on === paused || (on && !['play', 'intro', 'cutscene'].includes(level.mode))) return;
     if (on && input.locked) document.exitPointerLock(); // pauses through onLockChange

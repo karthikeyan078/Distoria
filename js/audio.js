@@ -179,3 +179,32 @@ const Score = (() => {
     stop() { if (!bus) return; const { ctx } = Sound.out(), old = duckGain; old.gain.cancelScheduledValues(ctx.currentTime); old.gain.setTargetAtTime(0, ctx.currentTime, 0.5); setTimeout(() => old.disconnect(), 4000); bus = null; duckGain = null; },
   };
 })();
+
+// Quiet music for the menus: slow chords with a few soft piano notes, planned a little ahead so it never stops.
+const MenuMusic = (() => {
+  const BAR = 5, CHORDS = [[110, 164.8, 220, 261.6], [87.3, 130.8, 174.6, 220], [130.8, 196, 261.6, 329.6], [98, 146.8, 196, 246.9]];
+  let timer = null, next = 0, n = 0;
+  function plan() {
+    const o = Sound.out();
+    if (!o) return;
+    const now = o.ctx.currentTime;
+    while (next < now + 3) {
+      const c = CHORDS[n % 4], at = next - now, notes = [c[3] * 2, c[2] * 2, c[1] * 4];
+      const list = [[at, 'pad', c.slice(0, 3), BAR * 1.5], [at + 0.6, 'piano', notes[n % 3]]];
+      if (n % 2) list.push([at + 2.8, 'piano', notes[(n + 1) % 3]]);
+      Score.play(list);
+      next += BAR; n++;
+    }
+  }
+  return {
+    start() {
+      if (timer) return;
+      Sound.init();
+      const o = Sound.out();
+      if (!o) return;
+      next = o.ctx.currentTime + 0.2; n = 0;
+      plan(); timer = setInterval(plan, 500);
+    },
+    stop() { if (!timer) return; clearInterval(timer); timer = null; Score.stop(); },
+  };
+})();
