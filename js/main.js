@@ -231,7 +231,6 @@ const goToMenu = () => { location.href = location.pathname; };
       }
     }
     Pad.update(dt);
-    if (typeof TouchPad !== 'undefined') TouchPad.update(dt);
     if (level.mode === 'title' && inMenu && level.film) {
       titleT += dt;
       screen.update(dt);

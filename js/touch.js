@@ -1,6 +1,7 @@
 // Phones and tablets: an on-screen joystick and buttons that press the same keys as the keyboard, so every level works.
 // Left thumb: the joystick appears where it lands. Right thumb: drag anywhere to look, and the buttons.
 // Only used on touch screens (or with ?touch in the address). To take it out, delete this file and its <script> line.
+// It needs nothing from the other files: it finds the game in window.distoria and runs right after the controller each frame.
 const TouchPad = (() => {
   const api = { on: false, text: (s) => s, update() {}, input: null, level: null, pause: null };
   const forced = new URLSearchParams(location.search).has('touch');
@@ -32,6 +33,7 @@ const TouchPad = (() => {
   const btn = (k, label, cls = '', key = '') => `<button type="button" class="t-b ${cls}" data-k="${k}">${label}${key ? `<kbd>${key}</kbd>` : ''}</button>`;
   const el = document.createElement('div');
   el.id = 'touch';
+  el.className = 'hidden'; // until the game is running
   el.innerHTML = `
     <div class="t-stick hidden"><i></i></div>
     <div class="t-top">${btn('KeyH', 'HINT', '', 'H')}${btn('KeyG', 'REPEAT', '', 'G')}${btn('Tab', 'JOURNAL', '', 'Tab')}${btn('Escape', 'II', 't-pause')}</div>
@@ -52,10 +54,19 @@ const TouchPad = (() => {
   const btnDown = new Map(); // pointer -> key it holds
   const held = new Set(); // keys the joystick holds right now
 
+  // the running game (main.js puts it in window.distoria)
+  const game = () => {
+    const L = window.distoria && window.distoria.level;
+    if (L && L !== api.level) { api.level = L; api.input = L.input; }
+    return api.level;
+  };
   const press = (k) => {
     const { input } = api;
     if (!input) return;
-    if (k === 'Escape') { if (api.pause) api.pause(true); return; }
+    if (k === 'Escape') { // pause, as the Esc key does
+      if (api.pause) api.pause(true); else dispatchEvent(new KeyboardEvent('keydown', { code: 'Escape', key: 'Escape' }));
+      return;
+    }
     input.down.add(k); input.pressed.add(k);
   };
   const release = (k) => { if (api.input) api.input.down.delete(k); };
@@ -70,46 +81,55 @@ const TouchPad = (() => {
   }, { once: true });
   addEventListener('touchend', () => Sound.init(), { once: true }); // iPhones unlock sound on touchend
 
-  el.addEventListener('pointerdown', (e) => {
-    const b = e.target.closest('.t-b');
-    if (!b) return;
-    e.preventDefault(); e.stopPropagation();
-    b.setPointerCapture(e.pointerId);
-    b.classList.add('on');
-    btnDown.set(e.pointerId, b);
-    press(b.dataset.k);
-  });
-  const up = (e) => {
-    const b = btnDown.get(e.pointerId);
-    if (b) { btnDown.delete(e.pointerId); b.classList.remove('on'); release(b.dataset.k); }
-    if (stick && stick.id === e.pointerId) { stick = null; stickEl.classList.add('hidden'); }
-    if (look && look.id === e.pointerId) look = null;
-  };
-  addEventListener('pointerup', up); addEventListener('pointercancel', up);
-
-  // the joystick and looking around: anywhere on the game itself, while playing
-  const playing = () => api.level && !Menu.isOpen && api.level.mode === 'play' && !document.body.classList.contains('brief');
-  addEventListener('pointerdown', (e) => {
-    if (e.pointerType === 'mouse' || !playing() || e.target.closest('#touch .t-b, #choice, #journal, #note-overlay, #menu, #dialog, #skip')) return;
-    if (e.clientX < innerWidth * 0.45) {
-      if (stick) return;
-      stick = { id: e.pointerId, x: e.clientX, y: e.clientY, dx: 0, dy: 0 };
-      stickEl.style.left = e.clientX + 'px'; stickEl.style.top = e.clientY + 'px';
+  // one finger: on a button, the joystick (left side) or looking around (right side)
+  const playing = () => game() && !Menu.isOpen && api.level.mode === 'play' && !document.body.classList.contains('brief');
+  function down(id, x, y, target) {
+    const b = target && target.closest && target.closest('#touch .t-b');
+    if (b) { b.classList.add('on'); btnDown.set(id, b); press(b.dataset.k); return true; }
+    if (!playing() || (target && target.closest && target.closest('#choice, #journal, #note-overlay, #menu, #dialog, #skip'))) return false;
+    if (x < innerWidth * 0.45) {
+      if (stick) return false;
+      stick = { id, x, y, dx: 0, dy: 0 };
+      stickEl.style.left = x + 'px'; stickEl.style.top = y + 'px';
       knob.style.transform = '';
       stickEl.classList.remove('hidden');
-    } else if (!look) look = { id: e.pointerId, x: e.clientX, y: e.clientY };
-  });
-  addEventListener('pointermove', (e) => {
-    if (stick && stick.id === e.pointerId) {
-      stick.dx = e.clientX - stick.x; stick.dy = e.clientY - stick.y;
+    } else if (!look) look = { id, x, y };
+    else return false;
+    return true;
+  }
+  function move(id, x, y) {
+    if (stick && stick.id === id) {
+      stick.dx = x - stick.x; stick.dy = y - stick.y;
       const d = Math.hypot(stick.dx, stick.dy), k = d > R ? R / d : 1;
       knob.style.transform = `translate(${stick.dx * k}px, ${stick.dy * k}px)`;
       stickEl.classList.toggle('fast', d > R * 1.35);
-    } else if (look && look.id === e.pointerId) {
-      lookDX += e.clientX - look.x; lookDY += e.clientY - look.y;
-      look.x = e.clientX; look.y = e.clientY;
+    } else if (look && look.id === id) {
+      lookDX += x - look.x; lookDY += y - look.y;
+      look.x = x; look.y = y;
     }
-  });
+  }
+  function up(id) {
+    const b = btnDown.get(id);
+    if (b) { btnDown.delete(id); b.classList.remove('on'); release(b.dataset.k); }
+    if (stick && stick.id === id) { stick = null; stickEl.classList.add('hidden'); }
+    if (look && look.id === id) look = null;
+  }
+  const opt = { capture: true, passive: false };
+  if (window.PointerEvent) {
+    addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'mouse') return;
+      if (down(e.pointerId, e.clientX, e.clientY, e.target) && e.target.closest('#touch')) e.preventDefault();
+    }, opt);
+    addEventListener('pointermove', (e) => move(e.pointerId, e.clientX, e.clientY), opt);
+    addEventListener('pointerup', (e) => up(e.pointerId), opt);
+    addEventListener('pointercancel', (e) => up(e.pointerId), opt);
+  } else { // older phones without pointer events
+    const each = (e, fn) => { for (const t of e.changedTouches) fn(t); };
+    addEventListener('touchstart', (e) => each(e, (t) => { if (down(t.identifier, t.clientX, t.clientY, t.target) && t.target.closest('#touch')) e.preventDefault(); }), opt);
+    addEventListener('touchmove', (e) => each(e, (t) => move(t.identifier, t.clientX, t.clientY)), opt);
+    addEventListener('touchend', (e) => each(e, (t) => up(t.identifier)), opt);
+    addEventListener('touchcancel', (e) => each(e, (t) => up(t.identifier)), opt);
+  }
 
   // notes, the journal and films close with a tap
   const tapKey = { 'note-overlay': 'KeyE', journal: 'Tab', skip: 'Enter' };
@@ -123,9 +143,9 @@ const TouchPad = (() => {
   for (const t of document.querySelectorAll('#skip, #note-overlay .note-hint, #journal .note-hint')) t.innerHTML = t.id === 'skip' ? 'Tap here to skip' : 'Tap to close';
 
   // ----- every frame, after the controller -----
-  api.update = () => {
+  function tick() {
+    if (!game()) return;
     const { input, level } = api;
-    if (!input || !level) return;
     const show = playing() && !Pad.active;
     el.classList.toggle('hidden', !show && !level.brief);
     el.classList.toggle('only-skip', !show);
@@ -152,6 +172,8 @@ const TouchPad = (() => {
     const k = 1.6 * (level.grip && level.grip.target ? 0.6 : 1);
     input.dx += lookDX * k; input.dy += lookDY * k * 0.8;
     lookDX = 0; lookDY = 0;
-  };
+  }
+  const padUpdate = Pad.update;
+  Pad.update = (dt) => { padUpdate(dt); tick(); };
   return api;
 })();
