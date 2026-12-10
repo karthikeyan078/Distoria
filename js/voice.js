@@ -65,11 +65,12 @@ const Voice = (() => {
   }
 
   // Says the line, then calls done. A new line replaces the current one (whose done is not called).
-  function speak(text, who, done) {
+  // alt: the same line as it was recorded (on phones the screen says "press USE" where the recording says "press E")
+  function speak(text, who, done, alt) {
     stop();
     const j = job = { done, left: readTime(text) };
     if (!on) return;
-    const file = fileFor(text, who);
+    const file = fileFor(text, who) || (alt && alt !== text ? fileFor(alt, who) : null);
     if (!file) { synth(text, who, j); return; }
     j.left = readTime(text) * 2 + 6;
     const start = (src, last) => {

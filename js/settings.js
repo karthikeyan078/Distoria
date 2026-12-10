@@ -70,7 +70,7 @@ const Video = {
   ratio: 1,
   start(renderer, world) {
     this.r = renderer; this.world = world;
-    this.base = Math.min(devicePixelRatio, 1.5);
+    this.base = Math.min(devicePixelRatio, typeof TouchPad !== 'undefined' && TouchPad.on ? 1.25 : 1.5); // phones have very sharp screens: drawing every pixel would be slow
     this.apply(true);
     addEventListener('load', () => this.textures());
   },

@@ -197,6 +197,7 @@ const goToMenu = () => { location.href = location.pathname; };
   };
   addEventListener('keydown', (e) => { if (!e.repeat && !Menu.isOpen && Settings.translate(e.code) === 'Escape' && !level.overlay) pause(true); });
   Object.assign(Pad, { input, level, pause });
+  if (typeof TouchPad !== 'undefined') Object.assign(TouchPad, { input, level, pause });
   renderer.domElement.addEventListener('click', () => {
     if ((level.mode === 'play' || level.mode === 'intro') && !input.locked) input.lock();
   });
@@ -230,6 +231,7 @@ const goToMenu = () => { location.href = location.pathname; };
       }
     }
     Pad.update(dt);
+    if (typeof TouchPad !== 'undefined') TouchPad.update(dt);
     if (level.mode === 'title' && inMenu && level.film) {
       titleT += dt;
       screen.update(dt);

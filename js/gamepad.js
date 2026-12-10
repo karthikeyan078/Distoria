@@ -12,6 +12,7 @@ const Pad = (() => {
 
   // ----- button names in texts -----
   function text(s) {
+    if (!active && typeof TouchPad !== 'undefined' && TouchPad.on) return TouchPad.text(s); // phones: the on-screen button names
     if (!active || !s) return Settings.keyText(s);
     const n = names, key = { E: n.X, Space: n.A, Enter: n.B, Q: n.Y, F: n.LB, R: n.RB, Tab: n.View, H: 'D-pad up', G: 'D-pad down' };
     const cap = (m, w) => (/^[A-Z]/.test(m) ? w[0].toUpperCase() + w.slice(1) : w);

@@ -689,4 +689,7 @@ const TAMIL = {
   "Five checkpoints": "அஞ்சு செக்பாயிண்ட்",
   "In your web browser, with keyboard and mouse or a game controller.": "வெப் பிரவுசர்ல விளையாடலாம்: கீபோர்டு, மவுஸ் இல்லைன்னா கேம் கண்ட்ரோலர் வெச்சு.",
   "Languages: English and Tamil.": "மொழிகள்: ஆங்கிலம், தமிழ்.",
+  "Turn your phone sideways to play.": "விளையாட போனைப் படுக்க வெச்சுப் பிடிங்க.",
+  "Tap here to skip": "தவிர்க்க இங்க தொடுங்க",
+  "Tap to close": "மூட தொடுங்க",
 };

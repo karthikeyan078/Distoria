@@ -37,7 +37,12 @@ const Lang = (() => {
   // the player's own keys, or the controller's buttons
   const keyName = (k) => Pad.text(`[${k}]`).slice(1, -1);
   const fill = (s) => s.replace(/\{(\w+)\}/g, (m, k) => {
-    const pad = Pad.active;
+    const pad = Pad.active, touch = !pad && typeof TouchPad !== 'undefined' && TouchPad.on;
+    if (touch && k === 'RM') return 'SHRINK பட்டனை';
+    if (touch && k === 'LM') return 'GROW பட்டனை';
+    if (touch && k === 'CLIMB') return 'ஜாய்ஸ்டிக்கை மேல தள்ளி';
+    if (touch && k === 'FAST') return 'ஜாய்ஸ்டிக்கை முழுசா தள்ளினா';
+    if (touch && k === 'WASD') return 'ஜாய்ஸ்டிக்';
     if (k === 'RM') return pad ? 'இடது ட்ரிகரை' : 'மவுஸ் வலது பட்டனை';
     if (k === 'LM') return pad ? 'வலது ட்ரிகரை' : 'மவுஸ் இடது பட்டனை';
     if (k === 'CLIMB') return pad ? 'இடது ஸ்டிக்கை மேல தள்ளி' : 'W அழுத்திப் பிடிச்சு';

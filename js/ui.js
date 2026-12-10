@@ -97,8 +97,7 @@ class UI {
   }
 
   vox(text, who = 'VOX') {
-    text = Pad.text(text);
-    this.voxQ.push({ text, who });
+    this.voxQ.push({ text: Pad.text(text), who, said: text }); // said: the words of the recording, when the screen shows button names
     if (!this.voxBusy && !this.voxHeld) this.nextVox();
   }
 
@@ -144,13 +143,13 @@ class UI {
       if (this.onVox) this.onVox(false);
       return;
     }
-    const { text, who } = item;
+    const { text, who, said } = item;
     this.voxBusy = true;
     this.el.vox.classList.toggle('hidden', who === 'GUIDE' && Settings.get('card')); // instructions are already on the card
     this.el.vox.classList.toggle('peter', who === 'PETER');
     this.el.voxWho.textContent = who === 'PETER' ? 'Peter' : who === 'LIYAN' ? 'Liyan' : who === 'GUIDE' ? 'Instruction' : who === 'STORY' ? 'Story' : 'VOX, office assistant';
     if (this.onVox) this.onVox(who === 'VOX');
-    Voice.speak(text, who, () => this.nextVox()); // moves on only when the line has been heard (or read)
+    Voice.speak(text, who, () => this.nextVox(), said); // moves on only when the line has been heard (or read)
     const shown = Lang.letters(Lang.say(text));
     let i = 0;
     this.el.voxText.textContent = '';

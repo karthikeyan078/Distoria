@@ -246,3 +246,40 @@ body.ta { --head: Rajdhani, "Anek Tamil", "Nirmala UI", sans-serif; --body: Inte
 body.ta :is(.mi b, .mtitle, .mhead, .tab, .rows h3, .sb, .dlg h2, #cp-title, .vox-head, .cp-head, #choice *, #journal h2, .cr h3, .ab h3) { letter-spacing: 0; line-height: 1.3; }
 body.ta .note-body { font-size: 22px; line-height: 1.4; font-family: Caveat, "Anek Tamil", "Nirmala UI", cursive; }
 body.ta .mi b { font-size: 21px; } body.ta .tg em { width: auto; }
+
+/* ---------- touch screens (js/touch.js) ---------- */
+body.touch { touch-action: none; overscroll-behavior: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+#touch { position: fixed; inset: 0; z-index: 16; pointer-events: none; }
+#touch.only-skip > :not(.t-skip) { display: none; }
+.t-b { position: absolute; pointer-events: auto; touch-action: none; display: grid; place-items: center; align-content: center; gap: 1px; width: 58px; height: 58px; padding: 0;
+  border-radius: 50%; border: 1.5px solid rgba(140, 200, 255, 0.45); background: rgba(10, 17, 36, 0.55); color: var(--text); font: 700 12px/1 var(--head); letter-spacing: 0.04em;
+  backdrop-filter: blur(4px); -webkit-tap-highlight-color: transparent; }
+.t-b kbd { margin: 0; padding: 0; background: none; border-radius: 0; font: 500 9px/1 var(--mono); color: var(--muted); }
+.t-b.on { background: rgba(70, 200, 255, 0.45); border-color: var(--cyan); transform: scale(0.94); }
+.t-pad .t-jump { right: max(20px, env(safe-area-inset-right)); bottom: 22px; width: 76px; height: 76px; font-size: 14px; }
+.t-pad .t-use { right: calc(max(20px, env(safe-area-inset-right)) + 88px); bottom: 18px; }
+.t-pad .t-grow { right: calc(max(20px, env(safe-area-inset-right)) + 6px); bottom: 110px; border-color: rgba(116, 224, 173, 0.7); }
+.t-pad .t-shrink { right: calc(max(20px, env(safe-area-inset-right)) + 76px); bottom: 88px; border-color: rgba(255, 184, 74, 0.7); }
+.t-pad .t-grip { width: 64px; height: 64px; }
+.t-pad .t-sm { width: 46px; height: 46px; font-size: 10px; right: calc(max(20px, env(safe-area-inset-right)) + 168px); }
+.t-pad .t-sm:nth-child(1) { bottom: 124px; } .t-pad .t-sm:nth-child(2) { bottom: 71px; } .t-pad .t-sm:nth-child(3) { bottom: 18px; }
+.t-top { position: absolute; top: 10px; right: calc(max(20px, env(safe-area-inset-right)) + 112px); display: flex; gap: 6px; }
+.t-top .t-b { position: static; width: auto; height: 34px; padding: 0 12px; border-radius: 17px; grid-auto-flow: column; gap: 6px; font-size: 11px; }
+.t-top .t-pause { width: 34px; padding: 0; font-size: 13px; }
+.t-skip { right: max(20px, env(safe-area-inset-right)); top: 12px; width: auto; height: 36px; padding: 0 16px; border-radius: 18px; }
+.t-stick { position: fixed; width: 120px; height: 120px; margin: -60px 0 0 -60px; border-radius: 50%; border: 2px solid rgba(140, 200, 255, 0.35); background: rgba(10, 17, 36, 0.3); pointer-events: none; }
+.t-stick i { position: absolute; left: 50%; top: 50%; width: 50px; height: 50px; margin: -25px 0 0 -25px; border-radius: 50%; background: rgba(120, 210, 255, 0.55); }
+.t-stick.fast { border-color: var(--amber); } .t-stick.fast i { background: rgba(255, 184, 74, 0.7); }
+body.touch #skip { pointer-events: auto; padding: 8px 14px; background: rgba(10, 17, 36, 0.6); border-radius: 16px; }
+#rotate { display: none; }
+@media (orientation: portrait) {
+  body.touch #rotate { display: grid; place-items: center; position: fixed; inset: 0; z-index: 100; background: #070b18; text-align: center; padding: 30px; }
+  #rotate b { display: block; font-size: 64px; color: var(--cyan); } #rotate p { font: 600 22px/1.3 var(--head); }
+}
+/* short phone screens: smaller panels, so the game stays visible */
+@media (max-height: 500px) {
+  body.touch #hud > *, body.touch #choice .panel, body.touch #journal, body.touch #note-overlay .note-card, body.touch #prompt, body.touch #toast, body.touch #grip-tip { zoom: 0.68; }
+  body.touch #menu-stage { zoom: 0.72; }
+  body.touch #quick { top: 128px; bottom: auto; } /* the buttons need the bottom right corner */
+  body.touch #coil-panel { right: auto; left: 50%; transform: translateX(-50%); top: 78px; bottom: auto; }
+}
